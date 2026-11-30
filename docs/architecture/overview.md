@@ -7,11 +7,11 @@ DentalOS son **dos repos independientes** al mismo nivel de carpeta:
 - `dentalos/` → frontend (`web/`) + esta documentación + migraciones espejo (histórico; las vivas están en la API).
 - `dentalos-api/` → backend REST + worker + migraciones SQL **fuente de verdad** (`src/supabase/migrations/`).
 
-Servicios externos: **Supabase** (Postgres + Auth + Storage), **Upstash Redis** (cache + colas BullMQ), **Twilio** (WhatsApp), **AFIP** (facturación electrónica), **MercadoPago** y **Nave** (cobro de suscripciones), **PostHog** (analytics). Deploy: **Vercel** (web), **Railway** (API + worker, dos servicios separados).
+Servicios externos: **Supabase** (Postgres + Auth + Storage), **Upstash Redis** (cache + colas BullMQ), **Twilio** (WhatsApp), **AFIP** (facturación electrónica), **MercadoPago** y **Nave** (cobro de suscripciones), **PostHog** (analytics, sin datos de pacientes), **Resend** (email transaccional), **AWS KMS** (claves de cifrado del PHI). Deploy: **Vercel** (web), **Railway** (API + worker, dos servicios separados).
 
 ## Flujo de datos
 
-1. **Sesión**: el browser autentica **directo** contra Supabase Auth (`@supabase/ssr`). Obtiene un JWT de Supabase con `user_metadata` (`clinic_id`, `professional_id`, `role`).
+1. **Sesión**: el browser autentica **directo** contra Supabase Auth (`@supabase/ssr`). Obtiene un JWT de Supabase cuyos claims de autorización (`clinic_id`, `professional_id`, `role`) viven en `app_metadata` (solo los escribe el service_role; `user_metadata` no se usa para autorizar). El signup directo contra Supabase está deshabilitado: las cuentas las crea la API.
 2. **Dominio**: todo lo demás va a la **API REST** con `Authorization: Bearer <jwt>`. El frontend **no** escribe tablas de negocio vía Supabase client.
 3. **API**: `authenticate` (en `server.ts`) verifica el JWT con **jose + JWKS**, extrae el tenant del token y lo expone en `request.clinicId/professionalId/userRole`.
 4. **DB**: la API usa `supabaseForUser` (RLS activo) por defecto. RLS en Postgres filtra por `current_clinic_id()`. `supabaseAdmin` (service_role) solo para webhooks/worker/onboarding, siempre con filtro `clinic_id` manual.

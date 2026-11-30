@@ -6,7 +6,7 @@ Fastify 4, Node ≥20, TypeScript **ESM** (`"type":"module"` → imports relativ
 
 ## Procesos
 
-- `src/server.ts` — HTTP. Bootstrap: helmet, CORS (`ALLOWED_ORIGINS`), rate-limit global (200/min/IP, **in-memory**, no compartido entre instancias), decorator `authenticate`, registro de routers por módulo con prefijo, error handler global (ZodError → 400), graceful shutdown, warm-up + keep-alive de Supabase. Swagger en `/docs` solo fuera de producción.
+- `src/server.ts` — HTTP. Bootstrap: helmet, CORS (`ALLOWED_ORIGINS`), `trustProxy` = cantidad de saltos (`TRUST_PROXY_HOPS`, default 1: la IP sale del valor que agrega Railway, no del que manda el cliente), rate-limit global (200/min/IP, **in-memory**, no compartido entre instancias) + límites propios en login (20/15 min por IP y 10 fallos/15 min por cuenta en Redis) y registro (5/h), decorator `authenticate`, `installAccessPolicy` + `installAccessLog` (antes de las rutas), registro de routers por módulo con prefijo, error handler global (ZodError → 400; en prod los 5xx con detalle técnico se reemplazan por un mensaje genérico + `request_id`), graceful shutdown, warm-up + keep-alive de Supabase. Swagger en `/docs` solo fuera de producción.
 - `src/worker.ts` — proceso **separado** (Railway service aparte) que corre el worker BullMQ de notificaciones. No vive dentro del HTTP.
 
 ## Capas
@@ -16,11 +16,14 @@ No hay separación estricta controller/service/repository: cada módulo es `src/
 - `src/lib/supabase.ts` — **dos clientes**: `supabaseForUser(authHeader)` (RLS activo, default para rutas autenticadas, cacheado por token) y `supabaseAdmin` (service_role, **bypassa RLS**; solo webhooks/worker/onboarding + `.eq('clinic_id',…)` manual).
 - `src/lib/redis.ts` — `redisGet/Set/Del`, **fail-soft** (si Redis cae, devuelven null/no-op y el caller va a la DB).
 - `src/lib/afip-wsaa.ts` (ticket WSAA), `afip-wsfev1.ts` (CAE), `afip.ts`, `invoice-pdf.ts` (PDF+QR).
+- `src/lib/crypto/*` — envelope encryption (AES-256-GCM, DEK por clínica en AWS KMS). `src/lib/appointmentNotes.ts` — cifrado de notas de turnos (escribe `*_enc` + plano NULL; lee con fallback a plano hasta el contract).
+- `src/lib/accessPolicy.ts` — permisos por rol/ruta + revocación (`401 USER_INACTIVE` si el profesional está desactivado o no existe). `src/lib/accessLog.ts` — registro de lecturas clínicas en `access_log` (`LOGGED_ROUTES`).
+- `src/lib/sanitizeHtml.ts` — sanitizador del HTML de consentimientos. `src/lib/fileType.ts` — content-type de uploads por magic bytes. `src/lib/email.ts` — confirmación de cuenta vía `auth.admin.generateLink` + Resend (el signup público de Supabase está deshabilitado).
 - `src/types/database.ts` — tipos TS de las tablas.
 
 ## Auth y multi-tenancy (lo más importante)
 
-- `authenticate` verifica el JWT de Supabase con **jose + JWKS** (no usa `@fastify/jwt` salvo placeholder) y extrae a `request`: `clinicId` ← `user_metadata.clinic_id`, `professionalId` ← `user_metadata.professional_id` (o `sub`), `userRole` ← `user_metadata.role`.
+- `authenticate` verifica el JWT de Supabase con **jose + JWKS**, exigiendo `iss` = `<SUPABASE_URL>/auth/v1` (override `SUPABASE_JWT_ISSUER`) y `aud` = `authenticated`, y extrae a `request` desde **`app_metadata`** (solo lo escribe el service_role): `clinicId`, `professionalId` (o `sub`), `userRole`. El fallback a `user_metadata` está apagado (`AUTH_ALLOW_USER_METADATA=false`). Luego `accessPolicy` toma rol/permisos/`is_active` de la base (cache 60 s).
 - **Toda query de tenant filtra por el `clinic_id` del JWT**, nunca por valores del cliente.
 - Roles: `owner`, `admin`, `professional`, `receptionist`.
 

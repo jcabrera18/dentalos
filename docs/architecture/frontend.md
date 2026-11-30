@@ -7,7 +7,8 @@ Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4. Puerto dev `3001`
 Grupos de App Router:
 - `(public)/` — sin sesión: `login`, `register`, `auth/{confirm,forgot-password,reset-password}`, `booking/[professionalId]`, landing `page.tsx`.
 - `(app)/` — privado, protegido por `layout.tsx`: `dashboard`, `agenda`, `patients` (+ `[id]` detalle, `appointment`, `clinical-history`, `consents`, `quotes`), `settings`, `stats/{financial,clinical}`.
-- `providers.tsx` — tema, `PlansModalProvider`. `providers/{posthog,pageview}.tsx` — analytics.
+- `providers.tsx` — tema, `PlansModalProvider`. `providers/{posthog,pageview}.tsx` — analytics (sin autocapture ni replay, URLs saneadas; ver integrations.md).
+- **Seguridad del cliente** (pentest 2026-11): headers en `next.config.ts` (CSP mínima + X-Frame-Options, HSTS, nosniff, Referrer/Permissions-Policy; CSP completa en **Report-Only** hasta validarla). El HTML de consentimientos se renderiza siempre con `sanitizeConsentHtml` (`lib/sanitizeHtml.ts`, DOMPurify) y las ventanas de impresión (`document.write`) escapan todo valor interpolado. `lib/api.ts` cierra la sesión y manda al login ante `401 USER_INACTIVE` (usuario dado de baja).
 - `layout.tsx` (raíz) — fuentes, providers globales, `QueryProvider`.
 
 El `(app)/layout.tsx` es el **shell** autenticado: navegación, guard de sesión, banners de trial/plan, modal de planes y flujo de pago de suscripción (Nave/MercadoPago). Es un archivo grande (>1k líneas) — leé por rangos.

@@ -56,7 +56,7 @@ Fuente de columnas: migración indicada. "Copias" = dónde se propaga el mismo d
 | `patients.allergies`, `current_medications`, `medical_notes` | **Crítica (PHI)** | AEAD | **F2 (piloto)** | audit_log | patients/routes.ts, ficha (Next page) | _[asignar]_ |
 | `patients.referral_source` | Operacional | PLANO **[?]** | — | audit_log | patients/routes.ts | _[asignar]_ |
 | `patients` historia JSONB (`ClinicalHistorySchema`) | **Crítica (PHI)** | AEAD | F3 | audit_log, Redis `patient:history:*`, signatures `history_snapshot` | patients/routes.ts (`/:id/history`) | _[asignar]_ |
-| `appointments.chief_complaint`, `clinical_notes`, `internal_notes` | **Crítica** | AEAD | F3 | audit_log (trigger appointments) | appointments/routes.ts, agenda, ficha | _[asignar]_ |
+| `appointments.chief_complaint`, `clinical_notes`, `internal_notes` | **Crítica** | AEAD ✅ (086, backfill 2026-11-30; contract pendiente) | F3 | audit_log **excluido** (plano y `*_enc`, 086); Redis `patient:appts:*` y `dash:*` solo ciphertext; Realtime: solo ciphertext | appointments/routes.ts, booking, integrations, patients/routes.ts (`src/lib/appointmentNotes.ts`) | — |
 | `appointments.cancelled_reason` | Clínica media | AEAD **[?]** | F3 | audit_log | appointments/routes.ts | _[asignar]_ |
 | `treatments.name`, `description`, `abandon_reason` | **Crítica** | AEAD | F3 | — (sin audit trigger sobre treatments) | treatments/routes.ts, ficha | _[asignar]_ |
 | `treatments.tooth_numbers`, `tooth_surfaces` | Clínica media | PLANO (GIN) | — | — | treatments (odontograma) | _[asignar]_ |
@@ -87,13 +87,13 @@ El cifrado de las tablas de origen **no sirve** si estas copias quedan en claro.
 |---|---|---|---|---|
 | **`audit_log.old_data/new_data`** (JSONB) | **fila completa** de `patients`, `payments`, `appointments` en claro, append-only, sin DELETE (reglas `no_update/no_delete_audit`, trigger `audit_trigger_fn`) | Decisión **F0.3**: cifrar `old_data/new_data` **o** rediseñar a diffs sin PHI. Tratar escrituras nuevas + planificar histórico. No enviar DEK en claro a Postgres (el trigger es `SECURITY DEFINER` en SQL). | F0.3 + por conjunto en F3 | El backfill podría recopiar `OLD` al log → contemplar en triggers |
 | **Redis `patient:<c>:<p>`** (10min) | ficha demográfica | descifrar en API; **no** guardar plaintext PHI en Redis, o cifrar/acortar TTL | F3 | fail-soft (CLAUDE.md API) |
-| **Redis `patient:appts:<c>:<p>:*`** (2min) | historial de turnos (incluye notas) | idem | F3 | |
+| **Redis `patient:appts:<c>:<p>:*`** (2min) | historial de turnos (incluye notas) | ✅ solo ciphertext de notas (2026-11-30); se descifra al responder | F3 | |
 | **Redis `patient:history:<c>:<p>`** (30min) | historia clínica JSONB | **no cachear PHI en claro**; revisar TTL | F3 | mayor TTL = mayor exposición |
 | **Redis `odonto:<c>:<p>`** | odontograma (incl. `notes`) | idem (condition/surfaces pueden quedar, notes no) | F3 | |
 | **Redis `me:*`, `prof:list:*`, `wa:*`, `sub:*`, `dash:*`** | datos de profesional/clínica/dashboard | revisar PII de profesional; importes del dash = PLANO | F3/F4 | |
 | **IndexedDB `dentalos-cache` / react-query** | **toda** query exitosa (sin lista de exclusión) | aislada por sesión (F0.6 ✅); definir qué campos se permiten persistir | F0.6 ✅ + revisión F3 | residual: paint-race del restore (ver F0.6) |
 | **IndexedDB `dentalos-patients` (cartera)** | `id, first_name, last_name, phone, document_number, is_active, updated_at, deleted_at` | namespaced por uid + clear en logout (F0.6 ✅). Búsqueda local reemplaza GIN de nombres | F0.6 ✅ | `/patients/sync` descifra en API y envía sobre TLS |
-| **Storage bucket `patient-files`** (privado, `045`) | radiografías, PDFs clínicos; path `{patientId}/{filename}` | contenido **no cifrado por la app** hoy; cifrar antes de subir (envelope) + descifrado autorizado. URL firmada del ciphertext ≠ flujo | F3 | acceso cross-tenant cerrado en F0.1 ✅ |
+| **Storage bucket `patient-files`** (privado, `045`) | radiografías, PDFs clínicos; path `{patientId}/{filename}` | contenido **no cifrado por la app** hoy; cifrar antes de subir (envelope) + descifrado autorizado. URL firmada del ciphertext ≠ flujo | F3 | acceso cross-tenant cerrado en F0.1 ✅; **pentest 2026-11:** se eliminaron 3 políticas manuales de `storage.objects` que daban lectura/escritura/borrado del bucket a todo `authenticated` (VOS-00, 082) y se cerró un path traversal en la descarga (VOS-04); content-type por magic bytes (VOS-19) |
 | **`notifications.to_phone/to_email`** | destinatario | AEAD o MIN + retención | F3 | adaptar worker/reintentos; evitar plaintext en cola BullMQ |
 | **`notifications.template_vars` (JSONB), `rendered_body`** | nombre del paciente + turno (mensaje final, `notifications/service.ts`) | AEAD o MIN + retención | F3 | encolar referencias, no mensajes renderizados |
 | **`app_notifications.body`** | free-text con nombre completo del paciente (`inbox.ts:109`) | AEAD o MIN | F3 | staff lee feed; service_role inserta |

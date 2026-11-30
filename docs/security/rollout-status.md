@@ -56,14 +56,16 @@ Estado por fase: **expand** (columnas `*_enc` creadas) · **backend** (enc-only 
 | `consents` | content_html, signature_data, signer_ip, signer_ua | 068/069 | ✅ 49/49 | ✅ **dropeadas 27-10** |
 | `invoices` | receptor_name, receptor_cuit, receptor_address | 072/073 | ✅ 247/247 | ✅ **dropeadas 27-10** |
 | `quotes` | items, notes | 074/075 | ✅ 94/94 | ✅ **dropeadas 27-10** |
-| `appointments` | chief_complaint, clinical_notes, internal_notes | 086 (expand) | ⏳ `backfill-appointments-notes.ts` (cifra + verifica + borra el plano) | ⏳ pendiente (código sin fallback + DROP + v1 de `book_appointment`) |
+| `appointments` | chief_complaint, clinical_notes, internal_notes | 086 (expand) | ✅ 1089/1089 (2026-11-30), 0 errores; verificación independiente 1219 campos OK, 0 plano restante | ⏳ pendiente (código sin fallback + DROP + v1 de `book_appointment`) |
 
 **En claro a propósito** (decisión de diseño): importes financieros (`payments`/`invoices`/`quotes`
 totales — se suman en SQL), enums clínicos/estado, FKs y timestamps. Ver `data-copies-matrix.md`.
 
 **En claro PENDIENTE de cifrar** (no es decisión de diseño, es trabajo por hacer): **identidad de
-`patients`** (F-02), **contenido de `appointments`** (chief_complaint/clinical_notes/internal_notes),
-archivos de Storage, payloads de notificaciones. Ver §8.
+`patients`** (F-02), archivos de Storage, payloads de notificaciones. Ver §8.
+*(Actualización 2026-11-30: el contenido de `appointments` —chief_complaint/clinical_notes/
+internal_notes— ya está cifrado y backfilleado; las columnas en claro están vacías y se dropean en
+el contract pendiente.)*
 
 ## 4. Backfills corridos y verificados
 
@@ -132,13 +134,16 @@ con el `.env` apuntando a prod (REST API).
   (A: display; B: DNI/tel/email con **blind index**; C: nombres con búsqueda/orden en el cliente) en
   `../dentalos-api/docs/plan-f3-cifrado-identificadores.md`. **Tier C requiere trabajo de frontend**
   (búsqueda local vía `/patients/sync` + orden alfabético en el cliente) → es el gate de esta fase.
-- [ ] **F-05 (appointments)** — `chief_complaint/clinical_notes/internal_notes`. Costo alto: toca el
-  RPC `book_appointment` (el `id` del turno nace dentro del RPC) y la vista `v_daily_agenda` (expone
-  `chief_complaint`) + descifrado por fila en agenda/historial.
+- [x] **F-05 (appointments)** — `chief_complaint/clinical_notes/internal_notes`: expand (086,
+  `book_appointment_v2` con id generado en la app), código enc-only con fallback, backfill
+  1089/1089 (2026-11-30). **Pendiente: contract (~2026-12-02)**: quitar el fallback del código →
+  deploy → migración 087 (DROP de las columnas en claro, vista/RPC sin plano, DROP `book_appointment` v1).
 - [ ] **F-07 (Storage)** — archivos de `patient-files` (radiografías/PDF) **no cifrados por la app**.
 - [ ] **F-08 (logs/Redis)** — identificadores de paciente en Redis/logs; se resuelve mayormente con F-02.
 - [ ] **F-09 (audit_log)** — pasar la denylist a allowlist (robustez ante columnas nuevas).
 - [ ] **F-10 (KMS/IAM)** — least-privilege sobre la KEK + CloudTrail/alertas de volumen de `kms:Decrypt`.
+  Además (pentest 2026-11, VOS-02): sacar de las notebooks las claves AWS/service_role de prod y separar
+  el entorno de dev de la base productiva.
 - [ ] Notificaciones (`notifications.to_phone/template_vars/rendered_body`, `app_notifications.body`):
   contienen nombre/teléfono del paciente → AEAD o minimización (depende de F-02).
 - [ ] Fase 4 (hardening): rewrap/rotación de DEK, revocación, restore, observabilidad de KMS.

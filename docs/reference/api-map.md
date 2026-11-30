@@ -5,7 +5,8 @@ Todas las rutas requieren JWT salvo las marcadas **(público)**. Respuesta está
 
 ## auth — `/auth` · `auth/routes.ts`
 `POST /login` · `POST /register` · `POST /refresh` · `POST /forgot-password` · `POST /resend-confirmation` · `GET /me` · `GET /startup`
-Login/refresh proxean contra Supabase Auth; el cliente recibe el JWT de Supabase.
+Login/refresh proxean contra Supabase Auth; el cliente recibe el JWT de Supabase. El signup público de Supabase está **deshabilitado**: el alta de clínicas va por `POST /register` (usuario vía `auth.admin.generateLink`, confirmación por Resend) e invitaciones (consumo atómico).
+Límites: `/login` 20 cada 15 min por IP + 10 fallos cada 15 min por cuenta (→ 429); `/register` 5 por hora por IP. `/me` y `/startup` no devuelven `afip_*_enc`.
 
 ## patients — `/patients` · `patients/routes.ts`
 `GET /` (lista + búsqueda `?q=&limit=&offset=`) · `POST /` · `GET /:id` · `PATCH /:id` · `DELETE /:id` (soft-delete)
@@ -16,7 +17,8 @@ Archivos: `GET|POST /:id/files`, `GET /:id/files/download`, `DELETE /:id/files` 
 `GET /alerts/inactive` (pacientes inactivos) · `GET /sync` (delta para IndexedDB)
 
 ## appointments — `/appointments` · `appointments/routes.ts`
-`GET /` · `POST /` (vía RPC `book_appointment`) · `GET /:id` · `PATCH /:id` (estado) · `POST /:id/complete`
+`GET /` · `POST /` (vía RPC `book_appointment_v2`, id generado en la app) · `GET /:id` · `PATCH /:id` (estado, horario, profesional, `chief_complaint`, `clinical_notes`) · `POST /:id/complete`
+Motivo, notas clínicas y notas internas viajan en claro en la API pero se guardan **cifrados** (`*_enc`, 086); todas las lecturas descifran (`src/lib/appointmentNotes.ts`).
 `GET /calendar?from=&to=` · `GET /dashboard` · `GET /today`
 Stats: `GET /stats/today` · `GET /stats/period?from=&to=` · `GET /stats/clinical?from=&to=`
 
@@ -77,10 +79,10 @@ Acceso: leer plantillas + enviar + historial = permiso `indications.send`; escri
 `GET /` · `POST /` · `DELETE /:id` (bloqueos de agenda)
 
 ## booking — `/public/booking` · `booking/routes.ts` **(público, sin auth)**
-`GET /:professionalId` · `GET /:professionalId/slots` · `POST /:professionalId` (reserva vía `book_appointment`; `is_minor` + `guardian_name/relationship` + `date_of_birth` (obligatoria, < 18) + `guardian_declaration: true` para turnos de menores → se guarda el adulto como contacto, no como representante legal)
+`GET /:professionalId` (sin `clinic_id`) · `GET /:professionalId/slots` · `POST /:professionalId` (reserva vía `book_appointment_v2`, motivo cifrado; responde solo `starts_at/ends_at/appointment_type/status`; 10/min por IP; `is_minor` + `guardian_name/relationship` + `date_of_birth` (obligatoria, < 18) + `guardian_declaration: true` para turnos de menores → se guarda el adulto como contacto, no como representante legal)
 
 ## integrations — `/integrations` · `integrations/routes.ts`
-`POST /appointments` **(header `x-api-key`)** — Zapier. `clinic_id` fijo de `ZAPIER_CLINIC_ID`. Fuera de alcance comercial (ver auditoría).
+`POST /appointments` **(header `x-api-key`)** — Zapier. `clinic_id` fijo de `ZAPIER_CLINIC_ID` (el profesional debe ser de esa clínica: `book_appointment_v2` lo exige). Fuera de alcance comercial (ver auditoría).
 
 ## mercadopago — `/mercadopago` · `mercadopago/routes.ts`
 `POST /preference` · `POST /webhook` (firma HMAC fail-closed, idempotente vía `mp_payments`)

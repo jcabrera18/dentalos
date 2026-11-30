@@ -31,6 +31,13 @@ Detalle de implementación en el backend (`../dentalos-api/src/modules/` y `src/
 
 ## PostHog — Analytics (frontend)
 - `app/providers/posthog.tsx` + `pageview.tsx`. Env: `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`.
+- **Sin datos de pacientes** (pentest 2026-11, VOS-07): `autocapture` y session recording apagados, texto enmascarado, y `before_send` sanea las URLs (sin query string, UUIDs → `:id`). No reactivar autocapture/replay dentro de `(app)`.
+
+## Google Ads (gtag)
+- `components/GoogleAdsTag.tsx`, cargado **solo** en la landing y en `/register` (antes estaba en el layout raíz y enviaba a Google URLs internas con IDs de pacientes). No agregarlo al login ni a rutas de `(app)`.
+
+## Resend (email transaccional desde la API)
+- `../dentalos-api/src/lib/email.ts`: confirmación de cuenta de clínicas nuevas (`auth.admin.generateLink` + plantilla `email-templates/confirm-signup.html`). Necesario porque el signup público de Supabase está deshabilitado. Env: `RESEND_API_KEY` (restringida a envío), `EMAIL_FROM`, `APP_URL`.
 
 ## Supabase — Auth + DB + Storage
 - Auth: el browser mantiene la sesión; la API verifica el JWT (ver `backend.md`). Storage: bucket `patient-files` (ver `database.md`).

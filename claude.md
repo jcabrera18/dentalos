@@ -67,11 +67,11 @@ npm run dev        # API (tsx watch)
 npm run dev:worker # worker BullMQ (notificaciones)
 npm run build      # tsc → dist/
 npm run migrate    # aplica migraciones SQL (--reset para reiniciar)
-npm test           # vitest  (⚠ hoy no hay tests escritos)
+npm test           # vitest (unitarios; sin red ni base)
 npm run lint
 ```
 
-No hay tests automatizados todavía (ver `docs/development/testing.md`).
+Hay tests unitarios en la API (vitest); no hay tests de integración contra base ni del frontend (ver `docs/development/testing.md`).
 
 ## Cómo ubicar archivos relacionados ante una tarea
 
