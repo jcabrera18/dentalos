@@ -54,6 +54,13 @@ export async function apiFetch(
   const text = await res.text()
   const data = text ? JSON.parse(text) : {}
 
+  // Usuario dado de baja por la clínica: cerrar la sesión local (SIGNED_OUT limpia el
+  // cache de React Query/IndexedDB, ver lib/queryClient.tsx) y volver al login.
+  if (res.status === 401 && data?.code === 'USER_INACTIVE' && typeof window !== 'undefined') {
+    await createClient().auth.signOut().catch(() => {})
+    window.location.href = '/login'
+  }
+
   if (!res.ok) {
     throw new Error(getFriendlyApiError(data.error, res.status))
   }

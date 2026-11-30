@@ -46,6 +46,7 @@ Lee vía RPC `finance_*` (SECURITY DEFINER).
 
 ## professionals — `/professionals` · `professionals/routes.ts`
 `GET /` · `POST /` · `PATCH /:id` · `DELETE /:id`
+`DELETE /:id` desactiva y **banea** el usuario de Auth; `PATCH /:id {is_active}` solo owner/admin y no sobre uno mismo (reactivar quita el ban). Cualquier ruta autenticada responde `401 USER_INACTIVE` a un usuario desactivado.
 Invitaciones: `POST /invite` · `GET /invite/:token`
 Config WhatsApp de la clínica: `GET|PATCH /clinic-settings/whatsapp`
 Config AFIP propia: `GET|PUT /me/afip-config` (el GET solo devuelve flags `has_cert/has_key`)
@@ -64,6 +65,7 @@ Webhooks Twilio: `POST /inbound` (paciente confirma/cancela) · `POST /status`
 
 ## consents — `/consents` · `consents/routes.ts`
 `GET /` · `POST /` · `GET /:id` · `GET /templates`
+`GET /:id` devuelve `integrity` (`ok`|`mismatch`|`legacy`), que verifica la huella `content_sha256` guardada al firmar (084). No hay endpoints para editar ni borrar: un consentimiento firmado es inmutable.
 `POST /` acepta `signer_type` (`patient`|`guardian`|`patient_and_guardian`), `signer_name`, `signer_document`, `signer_relationship`, `signer_authority`, `guardian_signature_data`, `treatment_invasive`, `patient_heard`, `signer_identity_verified`, `signer_bond_evidence`; las constancias legales las agrega el servidor al `content_html`. Reglas CCyC art. 26 → `400` con `code` (`PATIENT_HEARD_REQUIRED`, `SIGNER_IDENTITY_NOT_VERIFIED`, `SIGNER_BOND_EVIDENCE_REQUIRED`, `PATIENT_DOB_REQUIRED`, `GUARDIAN_SIGNATURE_REQUIRED`, `TREATMENT_INVASIVE_REQUIRED`, `ADOLESCENT_SIGNATURE_REQUIRED`, `ASSISTED_SIGNATURE_REQUIRED`, `GUARDIAN_IDENTITY_REQUIRED`, `GUARDIAN_RELATIONSHIP_REQUIRED`, `GUARDIAN_SIGNATURE_MISSING`, `SIGNER_AUTHORITY_REQUIRED`) (078/079).
 
 ## indications — `/indications` · `indications/routes.ts`

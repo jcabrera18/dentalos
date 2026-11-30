@@ -61,6 +61,7 @@ Enum DB `plan_type`; `displayName` es el nombre comercial:
   - Verificación (080): el profesional confirma que vio el DNI del representante (`signer_identity_verified`) e indica cómo se acreditó el vínculo (`signer_bond_evidence`: partida, libreta, sentencia, instrumento o `declaracion` sin documento). Es la prueba de la firma electrónica (Ley 25.506 art. 5).
   - `< 13`: constancia de que el niño fue informado y oído según su madurez (`patient_heard`, arts. 26 y 707).
   - Se guarda `signer_type`, vínculo, nombre/DNI/instrumento del firmante y firma del representante (cifrados), `treatment_invasive`, `patient_heard`, `signer_identity_verified`, `signer_bond_evidence` y `patient_age_at_signing`. Las constancias (carácter del tratamiento, representación/asistencia, verificación, derecho a ser oído) las **genera la API** (`buildSignerStatementsHtml`) y las anexa al `content_html` antes de cifrarlo; el navegador solo las muestra como vista previa. Placeholders nuevos: `{{signer_name}}`, `{{signer_document}}`, `{{signer_relationship}}`.
+- **Inmutables + huella (084):** un consentimiento firmado no se modifica ni se borra (trigger `trg_consents_immutable`, también para service_role; solo se permite re-cifrar `*_enc`). Al firmar, la API guarda `content_sha256` (SHA-256 de documento + firmas + firmante + IP/UA + fecha) y `GET /consents/:id` devuelve `integrity`: `ok` / `mismatch` / `legacy` (firmados antes del 2026-11-30).
 
 ## Indicaciones al paciente (migración 081)
 - Plantillas por clínica y especialidad. Las base (todas las especialidades, en `indications/defaults.ts`) se copian solas la primera vez; si la clínica borra una, no reaparece. Son **borradores** a validar por cada profesional.
@@ -73,6 +74,12 @@ Enum DB `plan_type`; `displayName` es el nombre comercial:
 
 ## Roles (`user_role`)
 `owner`, `admin`, `professional`, `receptionist` (UI: **Administrativo/a**). La autorización efectiva es server-side (API + RLS); el frontend solo oculta UI.
+
+### Baja de personal (desactivar)
+- Solo owner/admin desactivan o reactivan (`DELETE /professionals/:id` o `PATCH /:id {is_active}`), y **nunca a sí mismos**.
+- Desactivar = `is_active=false` + **ban en Supabase Auth** (no puede loguearse ni renovar sesión). La API rechaza sus requests en ≤60 s con `401 USER_INACTIVE` y el frontend cierra la sesión. Reactivar quita el ban.
+- La API también deniega a un JWT cuyo `professional_id` no tiene fila en la clínica.
+- Los usuarios no escriben tablas de gestión (`professionals`, `clinics`, invitaciones) directo por PostgREST: solo vía API (migración 083).
 
 ### Rol Administrativo (`receptionist`)
 - Gestiona la clínica **sin acceso a información clínica**: historia clínica, evoluciones, odontograma/tratamientos, archivos médicos, consentimientos, alergias/medicación/notas del paciente y notas clínicas del turno. Ese bloqueo **no es configurable**.
