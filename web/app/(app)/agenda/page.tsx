@@ -7,9 +7,10 @@ import { apiFetch } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe, useProfessionals, usePermissions, useCalendar, queryKeys, authedApiFetch, type CalendarData } from '@/lib/queries'
 import { useRouter } from 'next/navigation'
-import { Play, CheckCircle, CheckCircle2, XCircle, UserCheck, Clock, AlertTriangle, X, Lock, ChevronDown, ChevronLeft, ChevronRight, Share2, Download, Copy, MapPin, ClipboardList } from 'lucide-react'
+import { Play, CheckCircle, CheckCircle2, XCircle, UserCheck, Clock, AlertTriangle, X, Lock, ChevronDown, ChevronLeft, ChevronRight, Share2, ClipboardList } from 'lucide-react'
 import { consultationTypesFor, DISCIPLINE_LABELS, normalizeDiscipline } from '@/lib/capabilities'
-import { generateAppointmentImage, type AppointmentCardData } from '@/components/generateReceipt'
+import { type AppointmentCardData } from '@/components/generateReceipt'
+import { shareAppointmentImage, AppointmentImagePreviewModal, type AppointmentImagePreview } from '@/components/AppointmentImageShare'
 import { AppointmentContactLine } from '@/components/AppointmentContactLine'
 import { IndicationsModal } from '@/components/IndicationsModal'
 import { CONTACT_RELATIONSHIPS, GUARDIAN_RELATIONSHIPS } from '@/lib/patientContact'
@@ -246,6 +247,9 @@ export default function AgendaPage() {
   // Indicaciones post-consulta: aviso tras marcar "Atendido" + modal de envío.
   const [indicationsPrompt, setIndicationsPrompt] = useState<any>(null)
   const [indicationsAppt, setIndicationsAppt] = useState<any>(null)
+  // Imagen del turno para WhatsApp desde el modal de un turno ya dado.
+  const [apptImageGenerating, setApptImageGenerating] = useState(false)
+  const [apptImagePreview, setApptImagePreview] = useState<AppointmentImagePreview | null>(null)
   const access = usePermissions()
   const canSendIndications = access.can('indications.send')
   const router   = useRouter()
@@ -477,6 +481,29 @@ export default function AgendaPage() {
     </div>
   )
 
+  async function handleShareApptImage(appt: any) {
+    const prof = professionals.find((p: any) => p.id === appt.professional_id)
+    const data: AppointmentCardData = {
+      patientName: appt.patient_name ?? '',
+      startsAt: appt.starts_at,
+      appointmentType: appt.appointment_type || null,
+      specialty: prof?.discipline ? DISCIPLINE_LABELS[normalizeDiscipline(prof.discipline)] : null,
+      professionalName: appt.professional_name || profNameById(appt.professional_id) || null,
+      clinicName: clinicName || null,
+      clinicAddress: clinicAddress || null,
+      arrivalNote: null,
+    }
+    setApptImageGenerating(true)
+    try {
+      const preview = await shareAppointmentImage(data)
+      if (preview) setApptImagePreview(preview)
+    } catch {
+      // error generando la imagen — no-op
+    } finally {
+      setApptImageGenerating(false)
+    }
+  }
+
   const ApptModal = () => {
     if (!selectedAppt) return null
     const cfg = STATUS_CONFIG[selectedAppt.status] ?? STATUS_CONFIG.pending
@@ -572,6 +599,12 @@ export default function AgendaPage() {
               <button onClick={() => { setIndicationsAppt(selectedAppt); setSelectedAppt(null) }}
                 className="w-full flex items-center justify-center gap-2 bg-[#E6F8F1] dark:bg-[#00C4BC]/10 hover:bg-[#00C4BC] hover:text-white text-[#00C4BC] font-semibold py-2.5 rounded-xl text-sm transition-all active:scale-95">
                 <ClipboardList size={15} /> Enviar indicaciones
+              </button>
+            )}
+            {['pending', 'confirmed'].includes(selectedAppt.status) && (
+              <button onClick={() => handleShareApptImage(selectedAppt)} disabled={apptImageGenerating}
+                className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1eb855] disabled:opacity-50 text-white font-semibold py-2.5 rounded-xl text-sm transition-all active:scale-95">
+                <Share2 size={15} /> {apptImageGenerating ? 'Generando...' : 'Compartir imagen del turno'}
               </button>
             )}
             <button onClick={() => router.push(`/patients/${selectedAppt.patient_id}`)}
@@ -1335,7 +1368,7 @@ export default function AgendaPage() {
           clinicAddress={clinicAddress}
           defaultProfessionalId={panelDefaultProfId}
           editingAppt={editingAppt}
-          onClose={() => { setShowPanel(false); setEditingAppt(null) }}
+          onClose={() => { setShowPanel(false); setEditingAppt(null); refetchCalendar() }}
           onApptCreated={async (professionalId) => {
             setShowPanel(false)
             setEditingAppt(null)
@@ -1429,6 +1462,10 @@ export default function AgendaPage() {
       )}
 
       <ApptModal />
+
+      {apptImagePreview && (
+        <AppointmentImagePreviewModal preview={apptImagePreview} onClose={() => setApptImagePreview(null)} />
+      )}
 
       {/* Aviso tras "Atendido": enviar indicaciones (no bloquea la agenda) */}
       {indicationsPrompt && !indicationsAppt && (
@@ -1609,10 +1646,9 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
   })
   const [loading, setLoading]         = useState(false)
   const [error, setError]             = useState('')
-  const [created, setCreated]         = useState<(AppointmentCardData & { professionalId: string }) | null>(null)
+  const [created, setCreated]         = useState<(AppointmentCardData & { professionalId: string; edited: boolean }) | null>(null)
   const [imageGenerating, setImageGenerating] = useState(false)
-  const [imagePreview, setImagePreview] = useState<{ url: string; blob: Blob } | null>(null)
-  const [imageCopied, setImageCopied] = useState(false)
+  const [imagePreview, setImagePreview] = useState<AppointmentImagePreview | null>(null)
   const [showDatePicker, setShowDatePicker]   = useState(false)
   const [showStartPicker, setShowStartPicker] = useState(false)
   const [showEndPicker, setShowEndPicker]     = useState(false)
@@ -1711,6 +1747,28 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
     { value: '180', label: '3 h' },
   ]
 
+  function showShareScreen(startsAt: string, edited: boolean) {
+    const prof = professionals.find((p: any) => p.id === professionalId)
+    const specialty = prof?.discipline
+      ? DISCIPLINE_LABELS[normalizeDiscipline(prof.discipline)]
+      : null
+    setCreated({
+      professionalId,
+      edited,
+      patientName: selectedPatient?.full_name
+        ?? `${selectedPatient?.first_name ?? ''} ${selectedPatient?.last_name ?? ''}`.trim(),
+      startsAt,
+      appointmentType: form.appointment_type || null,
+      specialty,
+      professionalName: prof ? `${prof.first_name} ${prof.last_name}` : null,
+      clinicName: clinicName || null,
+      clinicAddress: clinicAddress || null,
+      // arrivalNote: pendiente de una config por consultorio (ej. "llegar 10 min antes").
+      arrivalNote: null,
+    })
+    setLoading(false)
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!patientId) { setError('Seleccioná un paciente'); return }
@@ -1732,7 +1790,8 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
             chief_complaint:  form.chief_complaint  || undefined,
           })
         })
-        onCreated(professionalId)
+        // Misma pantalla de éxito que al crear: permite reenviar la imagen.
+        showShareScreen(startsAt, true)
       } else {
         await apiFetch('/appointments', {
           method: 'POST', token,
@@ -1746,24 +1805,7 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
           })
         })
         // Pantalla de éxito con tarjeta para compartir por WhatsApp.
-        const prof = professionals.find((p: any) => p.id === professionalId)
-        const specialty = prof?.discipline
-          ? DISCIPLINE_LABELS[normalizeDiscipline(prof.discipline)]
-          : null
-        setCreated({
-          professionalId,
-          patientName: selectedPatient?.full_name
-            ?? `${selectedPatient?.first_name ?? ''} ${selectedPatient?.last_name ?? ''}`.trim(),
-          startsAt,
-          appointmentType: form.appointment_type || null,
-          specialty,
-          professionalName: prof ? `${prof.first_name} ${prof.last_name}` : null,
-          clinicName: clinicName || null,
-          clinicAddress: clinicAddress || null,
-          // arrivalNote: pendiente de una config por consultorio (ej. "llegar 10 min antes").
-          arrivalNote: null,
-        })
-        setLoading(false)
+        showShareScreen(startsAt, false)
       }
     } catch (err: any) {
       setError(err.message)
@@ -1776,44 +1818,13 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
     if (!created) return
     setImageGenerating(true)
     try {
-      const { dataUrl, blob } = await generateAppointmentImage(created)
-      const safe = created.patientName.replace(/\s+/g, '_').toLowerCase()
-      const file = new File([blob], `turno-${safe}.png`, { type: 'image/png' })
-      // Mobile: hoja de compartir nativa (WhatsApp, etc.). SOLO el archivo:
-      // combinar archivo + texto hace que WhatsApp pegue la imagen dos veces.
-      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] })
-        return
-      }
-      // Desktop: modal de preview
-      setImagePreview({ url: dataUrl, blob })
+      const preview = await shareAppointmentImage(created)
+      if (preview) setImagePreview(preview)
     } catch {
-      // usuario canceló el share nativo — no-op
+      // error generando la imagen — no-op
     } finally {
       setImageGenerating(false)
     }
-  }
-
-  async function handleCopyImage() {
-    if (!imagePreview) return
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imagePreview.blob })])
-      setImageCopied(true)
-      setTimeout(() => setImageCopied(false), 2500)
-    } catch {
-      handleDownloadImage()
-    }
-  }
-
-  function handleDownloadImage() {
-    if (!imagePreview || !created) return
-    const safe = created.patientName.replace(/\s+/g, '_').toLowerCase()
-    const url = URL.createObjectURL(imagePreview.blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `turno-${safe}.png`
-    a.click()
-    URL.revokeObjectURL(url)
   }
 
   async function handleCreatePatient() {
@@ -1868,7 +1879,7 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
           <div className="w-14 h-14 rounded-full bg-emerald-500/15 flex items-center justify-center mb-3">
             <CheckCircle2 className="w-8 h-8 text-emerald-500" />
           </div>
-          <h2 className="text-lg font-bold text-app">Comprobante de turno</h2>
+          <h2 className="text-lg font-bold text-app">{created.edited ? 'Turno actualizado' : 'Comprobante de turno'}</h2>
           <p className="text-sm text-app2 mt-1">
             {created.patientName} · <span className="capitalize">{fechaStr}</span> · {horaStr} hs
           </p>
@@ -1895,56 +1906,7 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
         </button>
 
         {imagePreview && (
-          <div
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-            onClick={() => setImagePreview(null)}
-          >
-            <div
-              className="bg-surface border border-app rounded-2xl max-w-sm w-full overflow-hidden"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between px-5 pt-4">
-                <div>
-                  <h3 className="font-semibold text-app">Imagen del turno</h3>
-                  <p className="text-xs text-app3 mt-0.5">Copiá o descargá para enviar por WhatsApp</p>
-                </div>
-                <button onClick={() => setImagePreview(null)} className="text-app3 hover:text-app p-1 cursor-pointer">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="p-5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={imagePreview.url} alt="Turno" className="w-full rounded-lg border border-app" />
-                <div className="flex gap-3 mt-4">
-                  <button
-                    onClick={handleCopyImage}
-                    className="flex-1 flex items-center justify-center gap-2 bg-[#00C4BC] hover:bg-[#00aaa3] text-white font-semibold py-3 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Copy className="w-4 h-4" />
-                    {imageCopied ? '¡Copiado!' : 'Copiar'}
-                  </button>
-                  <button
-                    onClick={handleDownloadImage}
-                    className="flex-1 flex items-center justify-center gap-2 bg-surface2 hover:bg-surface3 border border-app text-app font-semibold py-3 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    Descargar
-                  </button>
-                </div>
-                {created.clinicAddress && (
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(created.clinicAddress)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 bg-surface2 hover:bg-surface3 border border-app text-app text-sm font-semibold py-2.5 rounded-xl transition-colors cursor-pointer mt-3"
-                  >
-                    <MapPin className="w-4 h-4" />
-                    Cómo llegar
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
+          <AppointmentImagePreviewModal preview={imagePreview} onClose={() => setImagePreview(null)} />
         )}
       </div>
     )
