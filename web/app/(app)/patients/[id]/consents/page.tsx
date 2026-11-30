@@ -1,5 +1,6 @@
 'use client'
 
+import { sanitizeConsentHtml } from '@/lib/sanitizeHtml'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams, useRouter } from 'next/navigation'
@@ -210,6 +211,13 @@ function formatDateTime(iso: string) {
   })
 }
 
+// La ventana de impresión hereda el origen de la app: TODO valor interpolado se escapa
+// (el nombre del paciente puede venir del booking público) y el HTML se sanitiza (VOS-10).
+// Firma: solo data URL de imagen; cualquier otra cosa (p. ej. `" onerror=…`) se descarta.
+function safeImageSrc(src: string): string {
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? src : ''
+}
+
 function escapeText(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
@@ -240,7 +248,7 @@ function generatePrintHtml(
     <div style="margin-bottom:20px">
       <p style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:10px">${escapeText(sig.label)}</p>
       ${sig.data
-        ? `<img src="${sig.data}" alt="Firma" style="max-width:320px;max-height:140px;object-fit:contain" />`
+        ? `<img src="${safeImageSrc(sig.data)}" alt="Firma" style="max-width:320px;max-height:140px;object-fit:contain" />`
         : '<p style="color:#9ca3af;font-style:italic;margin:0">Sin firma registrada</p>'}
     </div>`).join('')
 
@@ -248,7 +256,7 @@ function generatePrintHtml(
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Consentimiento · ${patientName}</title>
+  <title>Consentimiento · ${escapeText(patientName)}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; color:#111; background:#fff; font-size:14px; line-height:1.6; }
@@ -265,16 +273,16 @@ function generatePrintHtml(
     </div>
     <div style="text-align:right">
       <p style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px">Consentimiento</p>
-      <p style="font-size:16px;font-weight:700;color:#111">${templateName}</p>
+      <p style="font-size:16px;font-weight:700;color:#111">${escapeText(templateName)}</p>
     </div>
   </div>
 
   <div style="margin-bottom:28px">
     <p style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:6px">Paciente</p>
-    <p style="font-size:16px;font-weight:700;color:#111">${patientName}</p>
+    <p style="font-size:16px;font-weight:700;color:#111">${escapeText(patientName)}</p>
   </div>
 
-  <div class="consent-body" style="margin-bottom:36px;color:#1f2937">${detail.content_html}</div>
+  <div class="consent-body" style="margin-bottom:36px;color:#1f2937">${sanitizeConsentHtml(detail.content_html)}</div>
 
   <div style="margin-top:40px">
     ${signaturesHtml}
@@ -990,7 +998,7 @@ export default function PatientConsentsPage() {
                         <div className="bg-white border border-app rounded-xl overflow-hidden">
                           <div
                             className="px-6 py-5 text-gray-800 text-sm leading-relaxed max-h-72 overflow-y-auto [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-3 [&_h2]:mt-0 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_li]:mb-1 [&_p]:mb-3 [&_strong]:font-semibold"
-                            dangerouslySetInnerHTML={{ __html: detail.content_html }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeConsentHtml(detail.content_html) }}
                           />
                         </div>
 
@@ -1117,7 +1125,7 @@ export default function PatientConsentsPage() {
             <div className="bg-white max-h-96 overflow-y-auto">
               <div
                 className="px-6 py-6 text-gray-800 text-sm leading-relaxed [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-3 [&_h2]:mt-0 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_li]:mb-1 [&_p]:mb-3 [&_strong]:font-semibold"
-                dangerouslySetInnerHTML={{ __html: renderPreviewHtml(selectedTemplate.content_html) }}
+                dangerouslySetInnerHTML={{ __html: sanitizeConsentHtml(renderPreviewHtml(selectedTemplate.content_html)) }}
               />
             </div>
 

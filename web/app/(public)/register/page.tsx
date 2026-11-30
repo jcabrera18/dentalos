@@ -1,5 +1,6 @@
 'use client'
 
+import { GoogleAdsTag } from '@/components/GoogleAdsTag'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Plus_Jakarta_Sans } from 'next/font/google'
@@ -588,6 +589,8 @@ function RegisterForm() {
 // ── Page ───────────────────────────────────────────────────────
 export default function RegisterPage() {
   return (
+    <>
+      <GoogleAdsTag />
     <div className={`${jakarta.className} flex min-h-screen bg-white`}>
       {/* Left panel */}
       <LeftPanel />
@@ -634,5 +637,6 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
+    </>
   )
 }

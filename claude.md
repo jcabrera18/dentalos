@@ -49,7 +49,10 @@ Browser ──JWT Supabase──> Fastify API ──RLS──> Supabase/Postgres
 4. **Archivos médicos**: bucket privado `patient-files`, sin RLS pública → solo `service_role` (la API) sirve URLs firmadas. No exponer el bucket al cliente.
 5. **Webhooks** (MP/Nave/Twilio/Zapier) verifican firma/API-key y son idempotentes. No debilitar esas comprobaciones.
 6. Al cerrar sesión, el cache de IndexedDB se limpia para no filtrar datos entre usuarios (`lib/queryClient.tsx`).
-7. **Rol Administrativo (`receptionist`) sin acceso clínico**: toda ruta autenticada nueva necesita una regla en `../dentalos-api/src/lib/accessPolicy.ts` (`ROUTE_RULES`; el test falla si falta). Lo clínico va como `'clinical'`; para este rol, lo no listado se deniega. Permisos por usuario en `lib/permissions.ts` (bloque `<SYNC:permissions>` idéntico en web y API). Ver `docs/business/business-rules.md` § Roles.
+7. **Escrituras directas cerradas (083)**: `anon`/`authenticated` no heredan INSERT/UPDATE/DELETE en tablas nuevas (default privileges revocados). Toda migración que cree una tabla escrita con `supabaseForUser` debe hacer `GRANT` explícito de lo que use; lo de gestión (`professionals`, `clinics`, invitaciones) se escribe solo con `supabaseAdmin`. Consentimientos firmados y `access_log` son inmutables (triggers).
+8. **Trazabilidad**: toda ruta nueva que devuelva información clínica de un paciente va en `LOGGED_ROUTES` (`../dentalos-api/src/lib/accessLog.ts`, tabla `access_log`).
+9. **HTML no confiable**: el HTML de consentimientos se sanitiza en la API (`lib/sanitizeHtml.ts`) y en la web (`web/lib/sanitizeHtml.ts`) — nunca `dangerouslySetInnerHTML`/`document.write` con datos sin sanitizar o escapar (los nombres de pacientes pueden venir del booking público). Analytics (PostHog, Google Ads) nunca dentro de `(app)` sin enmascarar.
+10. **Rol Administrativo (`receptionist`) sin acceso clínico**: toda ruta autenticada nueva necesita una regla en `../dentalos-api/src/lib/accessPolicy.ts` (`ROUTE_RULES`; el test falla si falta). Lo clínico va como `'clinical'`; para este rol, lo no listado se deniega. Permisos por usuario en `lib/permissions.ts` (bloque `<SYNC:permissions>` idéntico en web y API). Ver `docs/business/business-rules.md` § Roles.
 
 ## Comandos
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { sanitizeConsentHtml } from '@/lib/sanitizeHtml'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { createClient, getToken as getSupabaseToken } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
@@ -1719,7 +1720,7 @@ export default function PatientDetailClient({
                     <div className="bg-white">
                       <div
                         className="max-w-2xl mx-auto px-6 py-8 text-gray-800 text-sm leading-relaxed [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-3 [&_h2]:mt-0 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_li]:mb-1 [&_p]:mb-3 [&_strong]:font-semibold"
-                        dangerouslySetInnerHTML={{ __html: viewingConsent.content_html }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeConsentHtml(viewingConsent.content_html) }}
                       />
                     </div>
 
@@ -1760,7 +1761,7 @@ export default function PatientDetailClient({
                 <div className="bg-white">
                   <div
                     className="max-w-2xl mx-auto px-6 py-8 text-gray-800 text-sm leading-relaxed [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mb-3 [&_h2]:mt-0 [&_h3]:text-base [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2 [&_li]:mb-1 [&_p]:mb-3 [&_strong]:font-semibold"
-                    dangerouslySetInnerHTML={{ __html: renderConsentHtml(selectedTemplate.content_html) }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeConsentHtml(renderConsentHtml(selectedTemplate.content_html)) }}
                   />
                 </div>
 

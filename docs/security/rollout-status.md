@@ -56,6 +56,7 @@ Estado por fase: **expand** (columnas `*_enc` creadas) · **backend** (enc-only 
 | `consents` | content_html, signature_data, signer_ip, signer_ua | 068/069 | ✅ 49/49 | ✅ **dropeadas 27-10** |
 | `invoices` | receptor_name, receptor_cuit, receptor_address | 072/073 | ✅ 247/247 | ✅ **dropeadas 27-10** |
 | `quotes` | items, notes | 074/075 | ✅ 94/94 | ✅ **dropeadas 27-10** |
+| `appointments` | chief_complaint, clinical_notes, internal_notes | 086 (expand) | ⏳ `backfill-appointments-notes.ts` (cifra + verifica + borra el plano) | ⏳ pendiente (código sin fallback + DROP + v1 de `book_appointment`) |
 
 **En claro a propósito** (decisión de diseño): importes financieros (`payments`/`invoices`/`quotes`
 totales — se suman en SQL), enums clínicos/estado, FKs y timestamps. Ver `data-copies-matrix.md`.

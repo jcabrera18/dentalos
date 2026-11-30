@@ -1,5 +1,6 @@
 'use client'
 
+import { GoogleAdsTag } from '@/components/GoogleAdsTag'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Plus_Jakarta_Sans } from 'next/font/google'
@@ -404,6 +405,8 @@ export default function HomePage() {
   ]
 
   return (
+    <>
+      <GoogleAdsTag />
     <div className={`${jakarta.className} bg-white text-[#0F1720]`}>
       <style>{`
         @keyframes vos-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
@@ -1347,5 +1350,6 @@ export default function HomePage() {
         </div>
       )}
     </div>
+    </>
   )
 }

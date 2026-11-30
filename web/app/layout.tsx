@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import Script from 'next/script'
 import { Providers } from './providers'
 import { QueryProvider } from '@/lib/queryClient'
 import { PHProvider } from './providers/posthog'
@@ -62,23 +61,6 @@ export default function RootLayout({
                   el.classList.toggle('light', theme === 'light');
                 } catch (e) {}
               })();
-            `,
-          }}
-        />
-        {/* Google Ads Conversion Tracking */}
-        <Script 
-          src="https://www.googletagmanager.com/gtag/js?id=AW-18082738848" 
-          strategy="afterInteractive"
-        />
-        <Script 
-          id="google-ads-config" 
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', 'AW-18082738848');
             `,
           }}
         />

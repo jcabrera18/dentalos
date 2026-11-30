@@ -56,9 +56,15 @@ function quoteTermsFor(discipline: Discipline): QuoteTerms {
 
 // ── PDF generator (new window approach) ──────────────────────
 
+// La ventana de impresión hereda el origen de la app: todo texto interpolado se escapa
+// (nombre/teléfono/email del paciente pueden venir del booking público) — pentest VOS-10.
+function esc(v: unknown): string {
+  return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
+}
+
 function generatePrintHtml(quote: Quote, patientName: string, terms: QuoteTerms): string {
   const prof = quote.professionals
-  const profName = prof ? `Dr/a. ${prof.first_name} ${prof.last_name}` : ''
+  const profName = prof ? `Dr/a. ${esc(prof.first_name)} ${esc(prof.last_name)}` : ''
   const showTooth = terms.showTooth
 
   function fmtARS(n: number) {
@@ -74,10 +80,10 @@ function generatePrintHtml(quote: Quote, patientName: string, terms: QuoteTerms)
   const itemRows = quote.items.map((item, idx) => `
     <tr style="background:${idx % 2 === 0 ? '#fff' : '#f9fafb'}">
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0">
-        <strong style="color:#111">${item.treatment_name}</strong>
-        ${item.comment ? `<br><span style="font-size:11px;color:#999">${item.comment}</span>` : ''}
+        <strong style="color:#111">${esc(item.treatment_name)}</strong>
+        ${item.comment ? `<br><span style="font-size:11px;color:#999">${esc(item.comment)}</span>` : ''}
       </td>
-      ${showTooth ? `<td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#555">${item.tooth_number || '—'}</td>` : ''}
+      ${showTooth ? `<td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;color:#555">${esc(item.tooth_number) || '—'}</td>` : ''}
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;color:#555">${item.quantity}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;color:#555">${fmtARS(item.unit_price)}</td>
       <td style="padding:10px 12px;border-bottom:1px solid #f0f0f0;text-align:right;font-weight:600;color:#111">${fmtARS(item.subtotal)}</td>
@@ -94,14 +100,14 @@ function generatePrintHtml(quote: Quote, patientName: string, terms: QuoteTerms)
   const notesHtml = quote.notes ? `
     <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 16px;margin-bottom:24px">
       <p style="font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 6px">Notas</p>
-      <p style="color:#374151;margin:0;white-space:pre-line">${quote.notes}</p>
+      <p style="color:#374151;margin:0;white-space:pre-line">${esc(quote.notes)}</p>
     </div>` : ''
 
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Presupuesto ${quote.quote_number}</title>
+  <title>Presupuesto ${esc(quote.quote_number)}</title>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; color:#111; background:#fff; font-size:14px; line-height:1.5; }
@@ -118,7 +124,7 @@ function generatePrintHtml(quote: Quote, patientName: string, terms: QuoteTerms)
     </div>
     <div style="text-align:right">
       <p style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px">Presupuesto</p>
-      <p style="font-size:22px;font-weight:900;color:#111;font-family:monospace">${quote.quote_number}</p>
+      <p style="font-size:22px;font-weight:900;color:#111;font-family:monospace">${esc(quote.quote_number)}</p>
       <p style="font-size:12px;color:#6b7280;margin-top:4px">${fmtDate(quote.created_at)}</p>
       ${quote.valid_until ? `<p style="font-size:12px;color:#6b7280">Válido hasta: ${fmtDate(quote.valid_until)}</p>` : ''}
     </div>
@@ -126,9 +132,9 @@ function generatePrintHtml(quote: Quote, patientName: string, terms: QuoteTerms)
 
   <div style="margin-bottom:28px">
     <p style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:6px">Paciente</p>
-    <p style="font-size:16px;font-weight:700;color:#111">${patientName}</p>
-    ${quote.patients?.phone ? `<p style="font-size:12px;color:#6b7280">${quote.patients.phone}</p>` : ''}
-    ${quote.patients?.email ? `<p style="font-size:12px;color:#6b7280">${quote.patients.email}</p>` : ''}
+    <p style="font-size:16px;font-weight:700;color:#111">${esc(patientName)}</p>
+    ${quote.patients?.phone ? `<p style="font-size:12px;color:#6b7280">${esc(quote.patients.phone)}</p>` : ''}
+    ${quote.patients?.email ? `<p style="font-size:12px;color:#6b7280">${esc(quote.patients.email)}</p>` : ''}
   </div>
 
   <table style="width:100%;border-collapse:collapse;margin-bottom:24px;font-size:13px">

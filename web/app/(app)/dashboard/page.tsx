@@ -13,6 +13,14 @@ import { NotificationBell } from '@/components/NotificationBell'
 import { WaitingRoom, ProfessionalSummary, TomorrowToConfirm, ProfChip } from '@/components/ReceptionDashboard'
 import { professionalColor } from '@/lib/professionalColor'
 
+// El payload crudo de Realtime trae las notas del turno CIFRADAS (*_enc) y las columnas en
+// claro en null (VOS-12): mezclarlo tal cual borraría el motivo de consulta de la pantalla
+// y metería ciphertext en el cache. Solo se aplican los campos de estado/horario.
+const REALTIME_EXCLUDED = new Set(['chief_complaint', 'clinical_notes', 'internal_notes'])
+function realtimeSafeFields(record: Record<string, any>) {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => !REALTIME_EXCLUDED.has(k) && !k.endsWith('_enc')))
+}
+
 export default function DashboardPage() {
   const [token, setToken] = useState('')
   const [showNotesModal, setShowNotesModal] = useState(false)
@@ -129,7 +137,7 @@ export default function DashboardPage() {
           // Turno ya visible → patch instantáneo desde el payload (cambio de estado).
           // Sin refetch, así esquivamos el Redis cache de 2 min de la API.
           qc.setQueryData<typeof dashboard>(queryKeys.dashboard, (prev) =>
-            prev ? { ...prev, agenda: prev.agenda.map((a: any) => a.id === record.id ? { ...a, ...record } : a) } : prev
+            prev ? { ...prev, agenda: prev.agenda.map((a: any) => a.id === record.id ? { ...a, ...realtimeSafeFields(record) } : a) } : prev
           )
         } else {
           // Turno NUEVO de hoy (el payload crudo no trae patient_name/etc.) → refetch.
