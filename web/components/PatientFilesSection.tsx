@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { ImageViewer } from '@/components/ImageViewer'
+import { StableLabel } from '@/components/StableLabel'
 
 type PatientFile = {
   name: string
@@ -106,7 +107,7 @@ export function PatientFilesSection({ patientId, showOdontogramPhoto = true }: {
               </label>
             )}
             <label className={`cursor-pointer text-xs font-bold px-3 py-1.5 rounded-lg transition-all active:scale-95 ${uploading ? 'bg-surface3 text-app3' : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white shadow-sm shadow-[#00C4BC]/20'}`}>
-              {uploading ? 'Subiendo...' : '+ Archivo'}
+              <StableLabel current={uploading ? 'Subiendo...' : '+ Archivo'} all={['Subiendo...', '+ Archivo']} />
               <input type="file" className="hidden" accept="image/*,.pdf,.dcm" onChange={handleUpload} disabled={uploading} />
             </label>
           </div>

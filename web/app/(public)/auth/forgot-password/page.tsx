@@ -5,6 +5,7 @@ import { Plus_Jakarta_Sans } from 'next/font/google'
 import { ArrowLeft, ArrowRight, Mail } from 'lucide-react'
 import { useState } from 'react'
 import { apiFetch } from '@/lib/api'
+import { FormError } from '@/components/FormError'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -83,11 +84,7 @@ export default function ForgotPasswordPage() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
-                    {error}
-                  </div>
-                )}
+                <FormError message={error} variant="light" />
 
                 <div>
                   <label htmlFor="email" className="block text-xs font-bold text-[#0F1720] uppercase tracking-wider mb-2">

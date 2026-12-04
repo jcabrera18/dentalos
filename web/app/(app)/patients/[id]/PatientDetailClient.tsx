@@ -22,6 +22,7 @@ import {
   ageFromDob, buildContactPayload, contactFormFrom, contactRemindersNeedAuthorization, hasContact, isMinorAge, relationshipLabel,
   EMPTY_CONTACT, type ContactForm,
 } from '@/lib/patientContact'
+import { FormError } from '@/components/FormError'
 
 const EMPTY_ACCOUNT_SUMMARY = {
   total_billed: 0,
@@ -927,22 +928,23 @@ export default function PatientDetailClient({
                 </div>
               </div>
               <div className="p-4">
-                {odontogramLoading ? (
-                  <div className="animate-pulse space-y-3 py-4">
-                    <div className="h-3 bg-surface2 rounded w-full" />
-                    <div className="h-3 bg-surface2 rounded w-5/6" />
-                    <div className="h-3 bg-surface2 rounded w-4/6" />
-                  </div>
-                ) : (
-                  <div className={canEditOdontogram ? undefined : 'pointer-events-none select-none'} aria-readonly={!canEditOdontogram}>
-                    <OdontogramView
-                      odontogram={odontogram}
-                      onSaveTooth={canEditOdontogram ? updateTooth : (async () => {})}
-                      onSaveBulk={canEditOdontogram ? updateTeethBulk : (async () => {})}
-                      odontogramType={odontogramActiveType}
-                    />
-                  </div>
-                )}
+                {/* Mientras carga se renderiza el odontograma real vacío y bloqueado (mismo
+                    tamaño que el final) en vez de un skeleton chico que hacía saltar todo lo
+                    de abajo. El `key` lo remonta al llegar los datos porque OdontogramView
+                    inicializa su estado interno desde la prop una sola vez. */}
+                <div
+                  className={odontogramLoading ? 'pointer-events-none select-none opacity-50 animate-pulse' : canEditOdontogram ? undefined : 'pointer-events-none select-none'}
+                  aria-readonly={odontogramLoading || !canEditOdontogram}
+                  aria-busy={odontogramLoading}
+                >
+                  <OdontogramView
+                    key={odontogramLoading ? 'loading' : 'ready'}
+                    odontogram={odontogram}
+                    onSaveTooth={canEditOdontogram && !odontogramLoading ? updateTooth : (async () => {})}
+                    onSaveBulk={canEditOdontogram && !odontogramLoading ? updateTeethBulk : (async () => {})}
+                    odontogramType={odontogramActiveType}
+                  />
+                </div>
               </div>
             </div>
             )}
@@ -1030,8 +1032,9 @@ export default function PatientDetailClient({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[0, 1, 2].map((i) => (
                       <div key={i} className="bg-surface2 rounded-xl p-3 text-center animate-pulse">
-                        <div className="h-3 w-20 mx-auto mb-2 rounded bg-surface3" />
-                        <div className="h-5 w-24 mx-auto rounded bg-surface3" />
+                        {/* Alturas de línea de la tarjeta real: label xs (16px) + mb-1, monto base (24px) */}
+                        <div className="h-4 mb-1 flex items-center justify-center"><div className="h-3 w-20 rounded bg-surface3" /></div>
+                        <div className="h-6 flex items-center justify-center"><div className="h-5 w-24 rounded bg-surface3" /></div>
                       </div>
                     ))}
                   </div>
@@ -1357,7 +1360,7 @@ export default function PatientDetailClient({
               <p className="text-sm text-app3 mt-1">¿Eliminar este cobro de forma definitiva?</p>
             </div>
             <div className="px-6 py-4 space-y-2">
-              {deletePaymentError && <div className="px-3 py-2 rounded-lg bg-red-600/10 text-xs text-red-500">{deletePaymentError}</div>}
+              <FormError message={deletePaymentError} size="xs" />
               <div className="flex gap-2">
                 <button onClick={() => setPaymentToDelete(null)} className="flex-1 bg-surface2 hover:bg-surface3 border border-app rounded-xl text-sm font-semibold py-3 transition-all active:scale-95">
                   Cancelar
@@ -1518,11 +1521,7 @@ export default function PatientDetailClient({
                 )}
               </div>
 
-              {editSubmitError && (
-                <div className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
-                  {editSubmitError}
-                </div>
-              )}
+              <FormError message={editSubmitError} className="mt-4" />
 
               {/* Eliminar paciente */}
               <div className="mt-6 pt-5 border-t border-app">

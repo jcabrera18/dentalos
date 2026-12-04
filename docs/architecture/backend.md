@@ -13,7 +13,7 @@ Fastify 4, Node ≥20, TypeScript **ESM** (`"type":"module"` → imports relativ
 
 No hay separación estricta controller/service/repository: cada módulo es `src/modules/<m>/routes.ts` con la lógica adentro (deuda técnica reconocida "god routes" — D1). Excepciones con lógica extraída: `notifications/{service,quota,inbox}.ts`, `subscription/plans.ts`, `lib/afip*.ts`, `lib/invoice-pdf.ts`.
 
-- `src/lib/supabase.ts` — **dos clientes**: `supabaseForUser(authHeader)` (RLS activo, default para rutas autenticadas, cacheado por token) y `supabaseAdmin` (service_role, **bypassa RLS**; solo webhooks/worker/onboarding + `.eq('clinic_id',…)` manual).
+- `src/lib/supabase.ts` — **dos clientes**: `supabaseForUser(authHeader)` (RLS activo; **solo lecturas** en rutas autenticadas, cacheado por token) y `supabaseAdmin` (service_role, **bypassa RLS**). Desde la 087 `authenticated` no tiene escritura en tablas de negocio: **toda escritura va con `supabaseAdmin`**, con `.eq('clinic_id', …)` en update/delete, `clinic_id` del JWT en insert, y validación de las FKs que manda el cliente con `invalidTenantRef` (`src/lib/tenantRefs.ts`) — imprescindible antes de un upsert con ON CONFLICT.
 - `src/lib/redis.ts` — `redisGet/Set/Del`, **fail-soft** (si Redis cae, devuelven null/no-op y el caller va a la DB).
 - `src/lib/afip-wsaa.ts` (ticket WSAA), `afip-wsfev1.ts` (CAE), `afip.ts`, `invoice-pdf.ts` (PDF+QR).
 - `src/lib/crypto/*` — envelope encryption (AES-256-GCM, DEK por clínica en AWS KMS). `src/lib/appointmentNotes.ts` — cifrado de notas de turnos (escribe `*_enc` + plano NULL; lee con fallback a plano hasta el contract).

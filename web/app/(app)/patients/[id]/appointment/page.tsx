@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api'
 import { useRouter, useParams } from 'next/navigation'
 import { consultationTypesFor } from '@/lib/capabilities'
 import { useMe, useProfessionals } from '@/lib/queries'
+import { FormError } from '@/components/FormError'
 
 export default function NewAppointmentPage() {
   // me y professionals son compartidos y cacheables → vía React Query (dedup entre páginas).
@@ -275,11 +276,7 @@ const TIPOS = consultationTypesFor(professionals.find((p: any) => p.id === profe
             <span>Se enviará confirmación por WhatsApp al guardar el turno.</span>
           </div>
 
-          {error && (
-            <div className="p-3 bg-red-900/30 border border-red-700 rounded-xl text-red-400 text-sm">
-              {error}
-            </div>
-          )}
+          <FormError message={error} />
 
           <div className="flex gap-3 pt-2">
             <button

@@ -14,6 +14,7 @@ import {
 import { PaymentModal, METODOS } from '@/components/PaymentModal'
 import { InvoiceModal } from '@/components/InvoiceModal'
 import { downloadReceiptPNG } from '@/components/generateReceipt'
+import { FormError } from '@/components/FormError'
 
 // Module-level cache for afip-config — rarely changes during a session
 let afipConfigCache: { data: any; fetchedAt: number } | null = null
@@ -628,8 +629,10 @@ export default function FinancialStatsPage() {
             )}
           </div>
 
-          {/* Smart insights */}
-          {!analyticsLoading && !masked && (() => {
+          {/* Smart insights — al cambiar el período se mantiene el diagnóstico anterior
+              atenuado (como el resto de la sección) en vez de ocultarlo, para que lo de
+              abajo no suba y vuelva a bajar mientras cargan los datos nuevos. */}
+          {!masked && (() => {
             const insights: { icon: string; text: string; type: 'good' | 'bad' | 'neutral' }[] = []
 
             if (deltaIncome && prevLabel && deltaIncome.pct >= 5) {
@@ -668,7 +671,7 @@ export default function FinancialStatsPage() {
 
             if (insights.length === 0) return null
             return (
-              <div className="bg-surface border-2 border-[var(--border)] rounded-2xl p-5">
+              <div className={`bg-surface border-2 border-[var(--border)] rounded-2xl p-5 transition-opacity duration-150 ${analyticsLoading ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
                 <div className="flex items-center gap-2 mb-4">
                   <span className="text-base">✦</span>
                   <span className="text-sm font-bold text-app uppercase tracking-widest">Diagnóstico del período</span>
@@ -999,7 +1002,7 @@ export default function FinancialStatsPage() {
               <p className="text-sm text-app3 mt-1">¿Eliminar este cobro de forma definitiva?</p>
             </div>
             <div className="px-6 py-4 space-y-2">
-              {deletePaymentError && <div className="px-3 py-2 rounded-lg bg-red-600/10 text-xs text-red-500">{deletePaymentError}</div>}
+              <FormError message={deletePaymentError} size="xs" />
               <div className="flex gap-2">
                 <button onClick={() => setPaymentToDelete(null)} className="flex-1 bg-surface2 hover:bg-surface3 border border-app rounded-xl text-sm font-semibold py-3 transition-all active:scale-95">
                   Cancelar
@@ -1293,7 +1296,7 @@ function ExpenseModal({ token, onClose, onCreated }: { token: string; onClose: (
               <input type="date" value={form.paid_at} onChange={e => setField('paid_at', e.target.value)}
                 className="w-full bg-surface2 border border-app rounded-xl px-4 py-3 text-app text-sm focus:outline-none focus:border-[#00C4BC]" />
             </div>
-            {error && <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>}
+            <FormError message={error} />
             <div className="flex gap-3 pt-2">
               <button type="button" onClick={onClose} className="flex-1 bg-surface2 hover:bg-surface3 border border-app text-app font-semibold py-3 rounded-xl transition-colors">
                 Cancelar

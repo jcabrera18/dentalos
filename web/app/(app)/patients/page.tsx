@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation'
 import { UserPlus, Search, ChevronRight, Loader2, ArrowRight, MessageCircle, Infinity, Users } from 'lucide-react'
 import { useSubscription } from '@/lib/useSubscription'
 import { usePlansModal } from '@/app/providers'
+import { FormError } from '@/components/FormError'
 
 function daysAgoLabel(dateStr: string): string {
   // Diferencia en días de calendario (hora local), no en bloques de 24 h:
@@ -37,6 +38,23 @@ function computePatientStats(patients: LocalPatient[]) {
     if (p.insurance_name) withInsurance++
   }
   return { total: patients.length, seen30, withInsurance }
+}
+
+// Mismo box que PatientRow (padding, borde izquierdo y alturas de línea) para
+// que las filas no cambien de alto al reemplazar el skeleton.
+function PatientRowSkeleton() {
+  return (
+    <div className="px-5 py-3.5 flex items-center gap-4 border-l-2 border-l-transparent">
+      <div className="w-10 h-10 rounded-full bg-surface2 flex-shrink-0" />
+      <div className="flex-1">
+        <div className="h-6 flex items-center"><div className="h-4 bg-surface2 rounded w-40" /></div>
+        <div className="h-5 flex items-center"><div className="h-3 bg-surface2 rounded w-24" /></div>
+      </div>
+      <div className="hidden sm:block h-3 bg-surface2 rounded w-20" />
+      <div className="hidden md:block h-3 bg-surface2 rounded w-24" />
+      <div className="w-4 h-4 bg-surface2 rounded" />
+    </div>
+  )
 }
 
 function PatientRow({ p, navigating, onOpen }: {
@@ -239,6 +257,17 @@ export default function PatientsPage() {
         </div>
 
         {/* Franja de stats — solo en el estado por defecto (sin búsqueda) */}
+        {/* Mientras carga se muestra la franja vacía (mismo tamaño) para que la lista no baje al llegar los datos */}
+        {loadingDefault && (
+          <div className="mb-5 grid grid-cols-3 gap-3 animate-pulse" aria-hidden>
+            {[0, 1, 2].map(i => (
+              <div key={i} className="bg-surface border border-app rounded-xl px-4 py-3">
+                <div className="h-8 flex items-center"><div className="h-6 bg-surface2 rounded w-12" /></div>
+                <div className="h-4 mt-0.5 flex items-center"><div className="h-3 bg-surface2 rounded w-20" /></div>
+              </div>
+            ))}
+          </div>
+        )}
         {!hasQuery && stats.total > 0 && (
           <div className="mb-5 grid grid-cols-3 gap-3">
             {[
@@ -247,7 +276,7 @@ export default function PatientsPage() {
               { label: 'Con obra social', value: stats.withInsurance },
             ].map(({ label, value }) => (
               <div key={label} className="bg-surface border border-app rounded-xl px-4 py-3">
-                <div className="text-2xl font-bold text-app">{value}</div>
+                <div className="text-2xl font-bold text-app tabular-nums">{value}</div>
                 <div className="text-xs text-app3 mt-0.5">{label}</div>
               </div>
             ))}
@@ -258,19 +287,14 @@ export default function PatientsPage() {
         <div className="bg-surface border border-app rounded-xl overflow-hidden">
           {!hasQuery ? (
             loadingDefault ? (
-              <div className="divide-y divide-app/40 animate-pulse">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="px-5 py-3.5 flex items-center gap-4">
-                    <div className="w-10 h-10 rounded-full bg-surface2 flex-shrink-0" />
-                    <div className="flex-1 space-y-2">
-                      <div className="h-4 bg-surface2 rounded w-40" />
-                      <div className="h-3 bg-surface2 rounded w-24" />
-                    </div>
-                    <div className="hidden sm:block h-3 bg-surface2 rounded w-20" />
-                    <div className="hidden md:block h-3 bg-surface2 rounded w-24" />
-                    <div className="w-4 h-4 bg-surface2 rounded" />
-                  </div>
-                ))}
+              <div className="animate-pulse">
+                {/* Mismo header que "Atendidos recientemente" para que las filas no bajen al cargar */}
+                <div className="px-5 py-2.5 border-b border-app bg-surface2/50">
+                  <div className="h-4 flex items-center"><div className="h-3 bg-surface2 rounded w-44" /></div>
+                </div>
+                <div className="divide-y divide-app/40">
+                {[...Array(5)].map((_, i) => <PatientRowSkeleton key={i} />)}
+                </div>
               </div>
             ) : stats.total === 0 ? (
               <div className="px-6 py-16 text-center">
@@ -302,18 +326,7 @@ export default function PatientsPage() {
             )
           ) : searching ? (
             <div className="divide-y divide-app/40 animate-pulse">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="px-5 py-3.5 flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-surface2 flex-shrink-0" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 bg-surface2 rounded w-40" />
-                    <div className="h-3 bg-surface2 rounded w-24" />
-                  </div>
-                  <div className="hidden sm:block h-3 bg-surface2 rounded w-20" />
-                  <div className="hidden md:block h-3 bg-surface2 rounded w-24" />
-                  <div className="w-4 h-4 bg-surface2 rounded" />
-                </div>
-              ))}
+              {[...Array(5)].map((_, i) => <PatientRowSkeleton key={i} />)}
             </div>
           ) : patients.length === 0 ? (
             <div className="px-6 py-14 text-center">
@@ -531,11 +544,7 @@ function NewPatientModal({ token, onClose, onCreated }: {
               age={ageFromDob(form.date_of_birth)}
             />
 
-            {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-600 dark:text-red-400 text-sm">
-                {error}
-              </div>
-            )}
+            <FormError message={error} />
 
             <div className="flex gap-3 pt-2">
               <button type="button" onClick={onClose}

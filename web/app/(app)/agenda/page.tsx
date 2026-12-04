@@ -7,14 +7,19 @@ import { apiFetch } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe, useProfessionals, usePermissions, useCalendar, queryKeys, authedApiFetch, type CalendarData } from '@/lib/queries'
 import { useRouter } from 'next/navigation'
-import { Play, CheckCircle, CheckCircle2, XCircle, UserCheck, Clock, AlertTriangle, X, Lock, ChevronDown, ChevronLeft, ChevronRight, Share2, ClipboardList } from 'lucide-react'
+import { Play, CheckCircle, CheckCircle2, XCircle, UserCheck, Clock, AlertTriangle, X, Lock, ChevronDown, ChevronLeft, ChevronRight, Share2, ClipboardList, RotateCcw, Loader2 } from 'lucide-react'
 import { consultationTypesFor, DISCIPLINE_LABELS, normalizeDiscipline } from '@/lib/capabilities'
 import { type AppointmentCardData } from '@/components/generateReceipt'
 import { shareAppointmentImage, AppointmentImagePreviewModal, type AppointmentImagePreview } from '@/components/AppointmentImageShare'
 import { AppointmentContactLine } from '@/components/AppointmentContactLine'
 import { IndicationsModal } from '@/components/IndicationsModal'
+import { UndoToast, type UndoToastData } from '@/components/UndoToast'
+import { RevertStatusDialog } from '@/components/RevertStatusDialog'
+import { canTransition, revertAction, revertBlockedReason, STATUS_LABELS, type AppointmentStatus, type StatusAppt } from '@/lib/appointmentStatus'
 import { CONTACT_RELATIONSHIPS, GUARDIAN_RELATIONSHIPS } from '@/lib/patientContact'
 import { professionalColor, professionalInitials, professionalShortName } from '@/lib/professionalColor'
+import { StableLabel } from '@/components/StableLabel'
+import { FormError } from '@/components/FormError'
 
 const HOURS = ['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00', '23:00']
 const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
@@ -252,6 +257,12 @@ export default function AgendaPage() {
   const [apptImagePreview, setApptImagePreview] = useState<AppointmentImagePreview | null>(null)
   const access = usePermissions()
   const canSendIndications = access.can('indications.send')
+  // Volver atrás estados de turno: toast "Deshacer" + diálogo de reversión.
+  const [undoToast, setUndoToast] = useState<UndoToastData | null>(null)
+  const toastSeq = useRef(0)
+  // Quién marcó como atendido el turno abierto (puede reabrirlo aunque no sea su turno).
+  const [completedBy, setCompletedBy] = useState<{ id: string; by: string | null } | null>(null)
+  const [revertDialog, setRevertDialog] = useState<{ appt: { id: string; status: string }; to: AppointmentStatus; description: string } | null>(null)
   const router   = useRouter()
   const supabase = createClient()
   const qc = useQueryClient()
@@ -355,30 +366,111 @@ export default function AgendaPage() {
     await refetchCalendar()
   }
 
-  async function updateStatus(id: string, status: string) {
-    await authedApiFetch(`/appointments/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status })
+  // Tras un cambio de estado, ofrecer deshacerlo unos segundos (si la vuelta es válida).
+  // ── Cambio de estado optimista ───────────────────────────
+  // Pinta el estado nuevo al instante en el cache del calendario, marca el turno como
+  // "guardando" y revalida en segundo plano. Si la API rechaza, vuelve al estado previo.
+  const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set())
+  function setSaving(id: string, on: boolean) {
+    setSavingIds(prev => {
+      const next = new Set(prev)
+      if (on) next.add(id); else next.delete(id)
+      return next
     })
-    // Al marcar "Atendido", ofrecer (sin bloquear) enviar indicaciones al paciente.
-    const appt = status === 'completed' && canSendIndications
-      ? appointments.find((a: any) => a.id === id) ?? null
-      : null
-    await refetchCalendar()
+  }
+  function setLocalStatus(id: string, status: string) {
+    qc.setQueryData<CalendarData>(queryKeys.calendar(from, to), prev =>
+      prev ? { ...prev, appointments: prev.appointments.map(a => a.id === id ? { ...a, status } : a) } : prev)
+  }
+  async function changeStatus(id: string, status: AppointmentStatus, prevStatus: string) {
+    // Cortar una revalidación en vuelo: si llega después, pisaría el estado optimista.
+    await qc.cancelQueries({ queryKey: queryKeys.calendar(from, to) })
+    setLocalStatus(id, status)
+    setSaving(id, true)
+    try {
+      await authedApiFetch(`/appointments/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
+    } catch (e) {
+      setLocalStatus(id, prevStatus)
+      throw e
+    } finally {
+      setSaving(id, false)
+      void refetchCalendar() // revalida sin bloquear
+    }
+  }
+
+  // `pending`: el PATCH del cambio original. Deshacer espera a que termine antes de mandar
+  // el suyo; si no, pueden llegar desordenados y la base queda en el estado "deshecho".
+  function offerUndo(prev: StatusAppt & { id: string; patient_name?: string } | null, newStatus: AppointmentStatus, pending: Promise<unknown>) {
+    const prevStatus = prev?.status as AppointmentStatus | undefined
+    if (!prev || !prevStatus || prevStatus === newStatus) return
+    const actor = { role: access.role, professionalId: userId }
+    // completed_by: lo acaba de marcar este usuario.
+    if (!canTransition({ ...prev, status: newStatus, completed_by: userId }, prevStatus, actor)) return
+    toastSeq.current += 1
+    setUndoToast({
+      key: toastSeq.current,
+      message: `${prev.patient_name ?? 'Turno'} · ${STATUS_LABELS[newStatus]}`,
+      undoneMessage: `${prev.patient_name ?? 'Turno'} volvió a ${STATUS_LABELS[prevStatus]}`,
+      onUndo: async () => {
+        await pending.catch(() => { throw new Error('El cambio no llegó a guardarse') })
+        if (newStatus === 'completed') setIndicationsPrompt(null)
+        await changeStatus(prev.id, prevStatus, newStatus)
+      },
+    })
+  }
+
+  // Turno "Atendido" de otro profesional: preguntar quién lo marcó (solo si cambia algo).
+  useEffect(() => {
+    const a = selectedAppt
+    if (!a || a.status !== 'completed' || access.isOwnerOrAdmin || a.professional_id === userId) return
+    let alive = true
+    authedApiFetch(`/appointments/${a.id}/linked`)
+      .then(res => { if (alive) setCompletedBy({ id: a.id, by: res?.data?.completed_by ?? null }) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [selectedAppt?.id, selectedAppt?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function updateStatus(id: string, status: AppointmentStatus) {
+    const prev = appointments.find(a => a.id === id) ?? null
+    if (!prev || savingIds.has(id)) return
+    // Feedback inmediato: se cierra el panel, el turno ya muestra el estado nuevo
+    // y aparece "Deshacer". Si la API rechaza, se revierte y se avisa.
     setSelectedAppt(null)
-    if (appt) setIndicationsPrompt(appt)
+    const showIndications = status === 'completed' && canSendIndications
+    if (showIndications) setIndicationsPrompt(prev)
+    const forward = changeStatus(id, status, prev.status)
+    offerUndo(prev, status, forward)
+    try {
+      await forward
+    } catch (e) {
+      setUndoToast(null)
+      if (showIndications) setIndicationsPrompt(null)
+      window.alert(e instanceof Error ? e.message : 'No se pudo cambiar el estado del turno')
+    }
   }
 
   async function deleteAppt(id: string) {
-    await authedApiFetch(`/appointments/${id}`, {
+    const prev = appointments.find(a => a.id === id) ?? null
+    // Optimista: se quita del calendario al instante; si la API rechaza, se revalida.
+    setSelectedAppt(null)
+    setConfirmDelete(null)
+    qc.setQueryData<CalendarData>(queryKeys.calendar(from, to), cur =>
+      cur ? { ...cur, appointments: cur.appointments.filter(a => a.id !== id) } : cur)
+    const forward = authedApiFetch(`/appointments/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'cancelled' })
     })
-    // Update optimista en el cache del calendario.
-    qc.setQueryData<CalendarData>(queryKeys.calendar(from, to), prev =>
-      prev ? { ...prev, appointments: prev.appointments.filter((a: any) => a.id !== id) } : prev)
-    setSelectedAppt(null)
-    setConfirmDelete(null)
+    offerUndo(prev, 'cancelled', forward)
+    try {
+      await forward
+    } catch (e) {
+      setUndoToast(null)
+      void refetchCalendar()
+      window.alert(e instanceof Error ? e.message : 'No se pudo eliminar el turno')
+    }
   }
 
   async function deleteBlock(id: string) {
@@ -508,6 +600,9 @@ export default function AgendaPage() {
     if (!selectedAppt) return null
     const cfg = STATUS_CONFIG[selectedAppt.status] ?? STATUS_CONFIG.pending
     const isActionable = !['completed', 'absent', 'cancelled'].includes(selectedAppt.status)
+    const statusAppt = { ...selectedAppt, completed_by: completedBy && completedBy.id === selectedAppt.id ? completedBy.by : null }
+    const revert = revertAction(statusAppt, { role: access.role, professionalId: userId })
+    const revertBlocked = revert ? null : revertBlockedReason(statusAppt, { role: access.role, professionalId: userId })
     return (
       <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4"
         onClick={() => setSelectedAppt(null)}>
@@ -595,6 +690,17 @@ export default function AgendaPage() {
 
           {/* Secondary actions */}
           <div className="px-5 pb-5 pt-0 space-y-2 border-t border-app pt-4">
+            {revert && (
+              <button onClick={() => { setRevertDialog({ appt: selectedAppt, to: revert.to, description: revert.confirm }); setSelectedAppt(null) }}
+                className="w-full flex items-center justify-center gap-2 bg-surface2 hover:bg-surface3 text-app2 font-semibold py-2.5 rounded-xl text-sm transition-all active:scale-95">
+                <RotateCcw size={15} /> {revert.label}
+              </button>
+            )}
+            {revertBlocked && (
+              <p className="flex items-start gap-1.5 text-xs text-app3 px-1">
+                <Lock size={12} className="mt-0.5 flex-shrink-0" /> {revertBlocked}
+              </p>
+            )}
             {selectedAppt.status === 'completed' && canSendIndications && (
               <button onClick={() => { setIndicationsAppt(selectedAppt); setSelectedAppt(null) }}
                 className="w-full flex items-center justify-center gap-2 bg-[#E6F8F1] dark:bg-[#00C4BC]/10 hover:bg-[#00C4BC] hover:text-white text-[#00C4BC] font-semibold py-2.5 rounded-xl text-sm transition-all active:scale-95">
@@ -765,6 +871,7 @@ export default function AgendaPage() {
                     const cfg = STATUS_CONFIG[appt.status] ?? STATUS_CONFIG.pending
                     const blockH = getSlotHeight(appt.starts_at, appt.ends_at)
                     const isDone = ['completed', 'absent', 'cancelled'].includes(appt.status)
+                    const isSaving = savingIds.has(appt.id)
                     return (
                       <div key={appt.id}
                         className={`group absolute rounded border-l-[3px] cursor-pointer hover:z-10 hover:brightness-97 transition-all overflow-visible ${cfg.border} ${cfg.bg}`}
@@ -784,6 +891,7 @@ export default function AgendaPage() {
                             <div className={`min-w-0 text-[11px] font-bold leading-tight truncate ${cfg.textClass}`}>
                               {appt.patient_name}
                             </div>
+                            {isSaving && <Loader2 size={10} className={`flex-shrink-0 animate-spin ${cfg.textClass}`} aria-label="Guardando" />}
                           </div>
                           {blockH >= 34 && (
                             <div className="flex items-center gap-1 mt-0.5">
@@ -799,7 +907,7 @@ export default function AgendaPage() {
                         </div>
 
                         {/* Hover actions — aparecen debajo del bloque */}
-                        {!isDone && blockH >= 32 && (
+                        {!isDone && !isSaving && blockH >= 32 && (
                           <div className="hidden group-hover:flex absolute left-0 top-full z-30 gap-1 p-1.5 bg-surface border border-app/30 rounded-b-lg shadow-md mt-px w-max">
                             {appt.status === 'pending' && (
                               <button
@@ -823,6 +931,15 @@ export default function AgendaPage() {
                                 className="flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded bg-[#00C4BC] text-white hover:bg-[#00aaa3] transition-all"
                               >
                                 <CheckCircle size={10} /> Atendido
+                              </button>
+                            )}
+                            {appt.status === 'in_progress' && canTransition(appt, 'confirmed', { role: access.role, professionalId: userId }) && (
+                              <button
+                                onClick={e => { e.stopPropagation(); updateStatus(appt.id, 'confirmed') }}
+                                title="Deshacer inicio: vuelve a Confirmado"
+                                className="flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded bg-surface2 text-app2 hover:bg-surface3 transition-all"
+                              >
+                                <RotateCcw size={10} /> Deshacer
                               </button>
                             )}
                             <button
@@ -853,7 +970,7 @@ export default function AgendaPage() {
 
   if (loading && appointments.length === 0) {
     return (
-      <div className="bg-app text-app flex flex-col h-[calc(100vh-57px)] animate-pulse">
+      <div className="bg-app text-app flex flex-col h-[calc(100svh-57px)] animate-pulse">
 
         {/* ── MOBILE SKELETON ── */}
         <div className="md:hidden flex flex-col h-full">
@@ -867,13 +984,13 @@ export default function AgendaPage() {
                 <div className="h-7 w-9 bg-surface2 rounded-lg" />
               </div>
             </div>
-            {/* Refresh button */}
-            <div className="h-9 bg-surface2 rounded-xl mb-2" />
+            {/* Refresh button (mismo alto que el real: borde + py-2 + línea de 20px) */}
+            <div className="h-[38px] bg-surface2 rounded-xl mb-2" />
             {/* Day picker */}
             <div className="grid grid-cols-7 gap-0">
               {[...Array(7)].map((_, i) => (
-                <div key={i} className="flex flex-col items-center gap-1 py-1">
-                  <div className="h-2.5 bg-surface2 rounded w-5" />
+                <div key={i} className="flex flex-col items-center gap-0.5 py-1">
+                  <div className="h-[15px] flex items-center"><div className="h-2.5 bg-surface2 rounded w-5" /></div>
                   <div className="h-7 w-7 bg-surface2 rounded-full" />
                   <div className="h-1 w-1 rounded-full bg-surface2" />
                 </div>
@@ -951,7 +1068,7 @@ export default function AgendaPage() {
   }
 
   return (
-    <div className="bg-app text-app flex flex-col h-[calc(100vh-57px)]">
+    <div className="bg-app text-app flex flex-col h-[calc(100svh-57px)]">
 
       {/* ── MOBILE VIEW ── */}
       <div className="md:hidden flex flex-col h-full">
@@ -1017,7 +1134,7 @@ export default function AgendaPage() {
                   }`}>
                     {d.getDate()}
                   </span>
-                  <div className="flex gap-0.5">
+                  <div className="flex gap-0.5 h-1">
                     {hasAppts && <span className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-[#00C4BC]'}`} />}
                     {hasBlocks && <span className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-slate-400'}`} />}
                   </div>
@@ -1077,6 +1194,7 @@ export default function AgendaPage() {
               ).map(appt => {
                 const cfg = STATUS_CONFIG[appt.status] ?? STATUS_CONFIG.pending
                 const isDone = ['completed', 'absent', 'cancelled'].includes(appt.status)
+                const isSaving = savingIds.has(appt.id)
                 return (
                   <div key={appt.id} className={`rounded-xl border-l-[3px] ${cfg.border} ${cfg.bg} overflow-hidden`}
                     style={{ borderLeftColor: professionalColor(appt) }}>
@@ -1109,12 +1227,14 @@ export default function AgendaPage() {
                       </div>
                       {/* Status badge */}
                       <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${cfg.textClass}`}>
-                        <span className={`w-1 h-1 rounded-full ${cfg.dot}`} />
-                        {cfg.label}
+                        {isSaving
+                          ? <Loader2 size={10} className="animate-spin" />
+                          : <span className={`w-1 h-1 rounded-full ${cfg.dot}`} />}
+                        <StableLabel current={isSaving ? 'Guardando…' : cfg.label} all={['Guardando…', cfg.label]} />
                       </span>
                     </div>
                     {/* Quick actions inline */}
-                    {!isDone && (
+                    {!isDone && !isSaving && (
                       <div className="flex gap-1 px-3 pb-2.5">
                         {appt.status === 'pending' && (
                           <button onClick={() => updateStatus(appt.id, 'confirmed')}
@@ -1132,6 +1252,13 @@ export default function AgendaPage() {
                           <button onClick={() => updateStatus(appt.id, 'completed')}
                             className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-[#00C4BC] text-white hover:bg-[#00aaa3] transition-all active:scale-95">
                             <CheckCircle size={12} /> Atendido
+                          </button>
+                        )}
+                        {appt.status === 'in_progress' && canTransition(appt, 'confirmed', { role: access.role, professionalId: userId }) && (
+                          <button onClick={() => updateStatus(appt.id, 'confirmed')}
+                            title="Deshacer inicio: vuelve a Confirmado"
+                            className="flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-surface2 text-app2 hover:bg-surface3 transition-all active:scale-95">
+                            <RotateCcw size={12} /> Deshacer
                           </button>
                         )}
                         <button onClick={() => updateStatus(appt.id, 'absent')}
@@ -1218,7 +1345,7 @@ export default function AgendaPage() {
                     ? 'bg-[#E6F8F1] border border-[#00C4BC]/50 text-[#00C4BC]'
                     : 'bg-[#E6F8F1] hover:bg-[#00C4BC]/20 border border-[#00C4BC]/30 text-[#00C4BC]'
                 } disabled:opacity-60 disabled:hover:bg-[#E6F8F1]`}>
-                {linkCopied ? '✓ Copiado' : '📋 Link de agenda'}
+                <StableLabel current={linkCopied ? '✓ Copiado' : '📋 Link de agenda'} all={['✓ Copiado', '📋 Link de agenda']} />
               </button>
               <div className="pointer-events-none absolute top-full right-0 mt-2 w-64 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50">
                 <div className="bg-neutral-900 text-white text-xs rounded-xl px-3 py-2.5 shadow-lg leading-relaxed">
@@ -1446,7 +1573,7 @@ export default function AgendaPage() {
               <span className="text-2xl">🗑</span>
             </div>
             <h3 className="font-bold text-lg text-app mb-2">Eliminar turno</h3>
-            <p className="text-app2 text-sm mb-6">Esta acción no se puede deshacer.</p>
+            <p className="text-app2 text-sm mb-6">El turno queda cancelado. Mientras su horario no haya pasado, se puede reactivar desde la ficha del paciente.</p>
             <div className="flex gap-3">
               <button onClick={() => setConfirmDelete(null)}
                 className="flex-1 bg-surface2 hover:bg-surface3 active:scale-95 text-app font-semibold py-3 rounded-xl transition-all">
@@ -1462,6 +1589,22 @@ export default function AgendaPage() {
       )}
 
       <ApptModal />
+
+      {revertDialog && (
+        <RevertStatusDialog
+          appt={revertDialog.appt}
+          to={revertDialog.to}
+          description={revertDialog.description}
+          onClose={() => setRevertDialog(null)}
+          onDone={() => {
+            setLocalStatus(revertDialog.appt.id, revertDialog.to)
+            setRevertDialog(null)
+            void refetchCalendar()
+          }}
+        />
+      )}
+
+      <UndoToast toast={undoToast} onClose={() => setUndoToast(null)} raised={!!indicationsPrompt && !indicationsAppt} />
 
       {apptImagePreview && (
         <AppointmentImagePreviewModal preview={apptImagePreview} onClose={() => setApptImagePreview(null)} />
@@ -2174,9 +2317,7 @@ function PanelApptForm({ token, date, time, professionals, clinicName, clinicAdd
             className="w-full bg-surface2 border border-app rounded-xl px-4 py-3 text-app text-sm focus:outline-none focus:border-[#00C4BC]" />
         </div>
 
-        {error && (
-          <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>
-        )}
+        <FormError message={error} />
 
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose}
@@ -2456,7 +2597,7 @@ function PanelBlockForm({ token, professionals, defaultProfessionalId, defaultDa
           </div>
         )}
 
-        {error && <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>}
+        <FormError message={error} />
 
         <div className="flex gap-3 pt-1">
           <button type="button" onClick={onClose}

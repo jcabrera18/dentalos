@@ -5,6 +5,7 @@ import { X, FileText, AlertCircle, Download, CheckCircle2, Plus, Trash2 } from '
 import { apiFetch } from '@/lib/api'
 import { usePatientContact } from '@/lib/queries'
 import { relationshipLabel } from '@/lib/patientContact'
+import { FormError } from '@/components/FormError'
 
 const IVA_CONDITIONS = [
   { value: 'CF', label: 'Consumidor Final' },
@@ -249,11 +250,7 @@ export function InvoiceModal({ payment, profesionalIvaCondition, token, onClose,
               </div>
             </div>
 
-            {error && (
-              <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">
-                <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />{error}
-              </div>
-            )}
+            <FormError message={error} />
 
             <button
               onClick={handleDownloadPdf}
@@ -508,11 +505,7 @@ export function InvoiceModal({ payment, profesionalIvaCondition, token, onClose,
               </div>
             </div>
 
-            {error && (
-              <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">
-                <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />{error}
-              </div>
-            )}
+            <FormError message={error} />
 
             <div className="flex gap-3 pt-1">
               <button

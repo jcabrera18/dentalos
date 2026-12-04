@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import { Plus_Jakarta_Sans } from 'next/font/google'
 import { consultationTypesFor, type Discipline } from '@/lib/capabilities'
+import { FormError } from '@/components/FormError'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -770,9 +771,7 @@ export default function BookingPage() {
               </a>.
             </p>
 
-            {error && (
-              <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5">{error}</p>
-            )}
+            <FormError message={error} variant="light" className="mt-3" />
 
             <button
               onClick={handleSubmit}

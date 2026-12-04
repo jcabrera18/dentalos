@@ -137,7 +137,7 @@ con el `.env` apuntando a prod (REST API).
 - [x] **F-05 (appointments)** — `chief_complaint/clinical_notes/internal_notes`: expand (086,
   `book_appointment_v2` con id generado en la app), código enc-only con fallback, backfill
   1089/1089 (2026-11-30). **Pendiente: contract (~2026-12-02)**: quitar el fallback del código →
-  deploy → migración 087 (DROP de las columnas en claro, vista/RPC sin plano, DROP `book_appointment` v1).
+  deploy → migración 088 (DROP de las columnas en claro, vista/RPC sin plano, DROP `book_appointment` v1).
 - [ ] **F-07 (Storage)** — archivos de `patient-files` (radiografías/PDF) **no cifrados por la app**.
 - [ ] **F-08 (logs/Redis)** — identificadores de paciente en Redis/logs; se resuelve mayormente con F-02.
 - [ ] **F-09 (audit_log)** — pasar la denylist a allowlist (robustez ante columnas nuevas).

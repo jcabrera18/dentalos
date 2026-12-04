@@ -18,6 +18,7 @@ Archivos: `GET|POST /:id/files`, `GET /:id/files/download`, `DELETE /:id/files` 
 
 ## appointments — `/appointments` · `appointments/routes.ts`
 `GET /` · `POST /` (vía RPC `book_appointment_v2`, id generado en la app) · `GET /:id` · `PATCH /:id` (estado, horario, profesional, `chief_complaint`, `clinical_notes`) · `POST /:id/complete`
+`PATCH /:id` con `status` valida la máquina de estados (`src/lib/appointmentStatus.ts`; `409 INVALID_TRANSITION/STATUS_LOCKED/SLOT_TAKEN`, `403 REVERT_FORBIDDEN`) y registra el cambio en `appointment_status_events`. `GET /:id/linked` → `{ payments, encounters, treatment_sessions, consents, indications, completed_by }` (cantidades; para el aviso de "volver atrás").
 Motivo, notas clínicas y notas internas viajan en claro en la API pero se guardan **cifrados** (`*_enc`, 086); todas las lecturas descifran (`src/lib/appointmentNotes.ts`).
 `GET /calendar?from=&to=` · `GET /dashboard` · `GET /today`
 Stats: `GET /stats/today` · `GET /stats/period?from=&to=` · `GET /stats/clinical?from=&to=`
@@ -50,7 +51,7 @@ Lee vía RPC `finance_*` (SECURITY DEFINER).
 `GET /` · `POST /` · `PATCH /:id` · `DELETE /:id`
 `DELETE /:id` desactiva y **banea** el usuario de Auth; `PATCH /:id {is_active}` solo owner/admin y no sobre uno mismo (reactivar quita el ban). Cualquier ruta autenticada responde `401 USER_INACTIVE` a un usuario desactivado.
 Invitaciones: `POST /invite` · `GET /invite/:token`
-Config WhatsApp de la clínica: `GET|PATCH /clinic-settings/whatsapp`
+Config WhatsApp de la clínica: `GET|PATCH /clinic-settings/whatsapp` (incluye `reminders`: política de recordatorios; `reminder_hours_before` legacy solo acepta 24/2)
 Config AFIP propia: `GET|PUT /me/afip-config` (el GET solo devuelve flags `has_cert/has_key`)
 Permisos (rol Administrativo): `GET /me/permissions` (rol + permisos efectivos) · `PATCH /:id/permissions` (owner/admin; solo roles configurables; auditado en `audit_log`)
 `GET /` incluye `permissions`, `iva_condition` y `afip_ready` (flag; nunca CUIT/cert). `/auth/me` y `/auth/startup` agregan `role`, `clinical_access`, `effective_permissions`.
@@ -61,7 +62,7 @@ Permisos (rol Administrativo): `GET /me/permissions` (rol + permisos efectivos) 
 `GET /status` (plan, trial, uso, límites, alerts). Planes en `subscription/plans.ts`.
 
 ## notifications — `/notifications` · `notifications/routes.ts`
-`POST /send` · `POST /reminders/bulk` · `GET /`
+`POST /send` · `POST /reminders/bulk` (turnos de mañana en hora AR; 409 en franja silenciosa) · `GET /`
 Inbox in-app (campana): `GET /inbox` · `GET /inbox/unread-count` · `POST /inbox/:id/read` · `POST /inbox/read-all`
 Webhooks Twilio: `POST /inbound` (paciente confirma/cancela) · `POST /status`
 

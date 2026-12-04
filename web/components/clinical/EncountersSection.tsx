@@ -12,7 +12,12 @@ import { Plus, AlertTriangle, Lock, Trash2 } from 'lucide-react'
 
 // recharts es pesado y el chart solo aparece para disciplinas con peso (nutrición).
 // Lo cargamos dinámico para no inflar el bundle del detalle clínico general.
-const WeightChart = dynamic(() => import('./WeightChart'), { ssr: false })
+const WeightChart = dynamic(() => import('./WeightChart'), {
+  ssr: false,
+  // Placeholder con la misma altura del chart (220px) para que la lista de
+  // registros no salte cuando llega el chunk de recharts.
+  loading: () => <div style={{ width: '100%', height: 220 }} />,
+})
 import { clinicalTemplateFor, DISCIPLINE_LABELS, type Discipline } from '@/lib/capabilities'
 import { VitalsInput, computeBmi, type Vitals } from '@/components/VitalsInput'
 import { FieldInput, Toggle } from '@/components/clinical/ClinicalFields'

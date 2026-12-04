@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { apiFetch } from '@/lib/api'
+import { StableLabel } from '@/components/StableLabel'
 
 export function PatientNotesSection({ patientId, token, initialNotes }: {
   patientId: string
@@ -36,7 +37,7 @@ export function PatientNotesSection({ patientId, token, initialNotes }: {
             : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white disabled:opacity-50 shadow-sm shadow-[#00C4BC]/20'
           }`}
         >
-          {saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar'}
+          <StableLabel current={saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar'} all={['Guardando...', '✓ Guardado', 'Guardar']} />
         </button>
       </div>
       <div className="p-3">

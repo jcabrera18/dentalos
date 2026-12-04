@@ -6,6 +6,7 @@ import { downloadReceiptPNG } from '@/components/generateReceipt'
 import { InvoiceModal } from '@/components/InvoiceModal'
 import { consultationTypesFor } from '@/lib/capabilities'
 import { usePermissions, useProfessionals, useInvoiceIssuer } from '@/lib/queries'
+import { FormError } from '@/components/FormError'
 
 export const METODOS = [
   { value: 'cash', label: '💵 Efectivo' },
@@ -512,7 +513,7 @@ export function PaymentModal({ token, patients: initialPatients, professionals: 
                 className="w-full bg-surface2 border border-app rounded-xl px-3 py-2.5 text-app text-sm focus:outline-none focus:border-[#00C4BC]" />
             </div>
 
-            {error && <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>}
+            <FormError message={error} />
 
             <div className="flex gap-3 pt-1">
               <button type="button" onClick={onClose}

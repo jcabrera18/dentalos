@@ -34,6 +34,7 @@ import { NotificationBell } from '@/components/NotificationBell'
 import { usePermissions } from '@/lib/queries'
 import { InviteRolePicker } from '@/components/InviteRolePicker'
 import type { Permission } from '@/lib/permissions'
+import { StableLabel } from '@/components/StableLabel'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -647,11 +648,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Wall: acceso bloqueado (trial o sub vencidos) */}
         {subLoading && !subscription ? (
-          <div className="flex items-center justify-center min-h-[calc(100vh-56px)]">
+          <div className="flex items-center justify-center min-h-[calc(100svh-56px)]">
             <div className="w-8 h-8 border-2 border-[#00C4BC] border-t-transparent rounded-full animate-spin" />
           </div>
         ) : (subscription?.alerts.accessBlocked || subscription?.subscription.expired || subscription?.trial.expired) ? (
-          <div className="flex items-center justify-center min-h-[calc(100vh-56px)] p-6">
+          <div className="flex items-center justify-center min-h-[calc(100svh-56px)] p-6">
             <div className="bg-white border border-[#E5E7EB] rounded-3xl max-w-md w-full p-10 text-center shadow-xl">
               <div className="w-16 h-16 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-5">
                 <AlertTriangle size={28} className="text-red-500" />
@@ -684,7 +685,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           </div>
         ) : routeBlocked ? (
-          <div className="flex items-center justify-center min-h-[calc(100vh-56px)] p-6">
+          <div className="flex items-center justify-center min-h-[calc(100svh-56px)] p-6">
             <div className="bg-surface border border-app rounded-2xl max-w-sm w-full p-8 text-center">
               <div className="w-12 h-12 rounded-full bg-surface2 flex items-center justify-center mx-auto mb-4">
                 <Lock size={22} className="text-app3" />
@@ -813,7 +814,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     onClick={handleCopyLinkManual}
                     className="shrink-0 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
                   >
-                    {linkCopied ? '✓' : 'Copiar'}
+                    <StableLabel current={linkCopied ? '✓' : 'Copiar'} all={['✓', 'Copiar']} />
                   </button>
                 </div>
               </div>

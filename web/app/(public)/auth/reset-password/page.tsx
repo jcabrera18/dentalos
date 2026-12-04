@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle, XCircle } from 'lucide-react'
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
+import { FormError } from '@/components/FormError'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -174,11 +175,7 @@ function ResetPasswordForm() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {saveError && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
-            {saveError}
-          </div>
-        )}
+        <FormError message={saveError} variant="light" />
 
         <div>
           <label htmlFor="password" className="block text-xs font-bold text-[#0F1720] uppercase tracking-wider mb-2">

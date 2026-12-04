@@ -25,6 +25,7 @@ Fuente de verdad: `../dentalos-api/src/supabase/migrations/*.sql` (numeradas 001
 | `app_notifications` | Inbox in-app (campana del staff, 048–050, con realtime). |
 | `mp_payments`, `nave_payments` | Idempotencia de webhooks de cobro de suscripción. |
 | `audit_log` | Auditoría de **escrituras** vía `audit_trigger_fn` (patients, payments, appointments, clinical_encounters), diffs sin PHI (denylist; 086 excluye también los `*_enc` de turnos). Solo SELECT para usuarios. |
+| `appointment_status_events` | Historial de cambios de estado de turnos (089): estado anterior/nuevo, `is_revert`, quién y rol. Sin PHI, sin FK. Append‑only (trigger); SELECT solo owner/admin de la clínica. Lo escribe la API (fire-and-forget). |
 | `access_log` | Registro de **lecturas** de información clínica (085): actor, rol, paciente, recurso, IP, UA, request‑id, status. Sin PHI. Append‑only (trigger, también para service_role); SELECT solo owner/admin de la clínica. Lo escribe la API (`src/lib/accessLog.ts`). |
 
 ### Enums
@@ -51,7 +52,7 @@ Fuente de verdad: `../dentalos-api/src/supabase/migrations/*.sql` (numeradas 001
 
 ## RLS
 
-Activo en todas las tablas de tenant. Policies filtran por `current_clinic_id()`. **077**: policies `RESTRICTIVE` `no_clinical_for_receptionist` en tablas clínicas (`patient_clinical_histories`, `clinical_history_signatures`, `clinical_encounters`, `clinical_encounter_signatures`, `odontogram`, `tooth_diagnostics`, `treatments`, `treatment_sessions`, `consents`) → el rol Administrativo no lee ni escribe filas aunque sea de la clínica. Migraciones de seguridad relevantes: **016** (fixes iniciales), **027** (hardening + fallbacks del claim), **042** (security_invoker en vistas), **043** (secure definer), **082** (sin `user_metadata` en RLS + cierre de Storage), **083** (`authenticated` sin INSERT/UPDATE/DELETE en tablas de gestión, legales y borrados físicos; vistas solo lectura; default privileges sin escritura → toda tabla nueva necesita `GRANT` explícito), **084** (consentimientos inmutables + `content_sha256`), **085** (`access_log`), **086** (notas de turnos cifradas). Índices de performance: **031**.
+Activo en todas las tablas de tenant. Policies filtran por `current_clinic_id()`. **077**: policies `RESTRICTIVE` `no_clinical_for_receptionist` en tablas clínicas (`patient_clinical_histories`, `clinical_history_signatures`, `clinical_encounters`, `clinical_encounter_signatures`, `odontogram`, `tooth_diagnostics`, `treatments`, `treatment_sessions`, `consents`) → el rol Administrativo no lee ni escribe filas aunque sea de la clínica. Migraciones de seguridad relevantes: **016** (fixes iniciales), **027** (hardening + fallbacks del claim), **042** (security_invoker en vistas), **043** (secure definer), **082** (sin `user_metadata` en RLS + cierre de Storage), **083** (`authenticated` sin INSERT/UPDATE/DELETE en tablas de gestión, legales y borrados físicos; vistas solo lectura; default privileges sin escritura → toda tabla nueva necesita `GRANT` explícito), **084** (consentimientos inmutables + `content_sha256`), **085** (`access_log`), **086** (notas de turnos cifradas), **087** (`authenticated` sin INSERT/UPDATE/DELETE en ninguna tabla de negocio: la API escribe todo con service_role; los usuarios solo leen, con RLS). Índices de performance: **031**.
 
 ## Storage
 

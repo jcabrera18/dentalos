@@ -11,6 +11,7 @@ import {
   type IndicationTemplate, type IndicationTemplateInput,
 } from '@/lib/queries'
 import { DISCIPLINES, DISCIPLINE_LABELS, consultationTypesFor, normalizeDiscipline, type Discipline } from '@/lib/capabilities'
+import { FormError } from '@/components/FormError'
 
 type Draft = IndicationTemplateInput & { id?: string; itemsText: string }
 
@@ -149,7 +150,7 @@ export function IndicationTemplatesSection({ myDiscipline }: { myDiscipline: str
             Activa (aparece al enviar indicaciones)
           </label>
 
-          {error && <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>}
+          <FormError message={error} />
 
           <div className="flex justify-end gap-2 pt-1">
             <button onClick={() => setDraft(null)}

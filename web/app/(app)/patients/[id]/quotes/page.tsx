@@ -10,6 +10,8 @@ import {
   ArrowLeft, Plus, Trash2, Pencil, Printer, FileText,
   ChevronDown, ChevronUp, X, Share2, Download, Copy, Check,
 } from 'lucide-react'
+import { StableLabel } from '@/components/StableLabel'
+import { FormError } from '@/components/FormError'
 
 // ── Terminología del presupuesto por disciplina ──────────────
 // Odontología conserva el formulario histórico (DentalOS): columna "Pieza
@@ -899,7 +901,7 @@ export default function PatientQuotesPage() {
                         className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border border-[#00C4BC]/40 bg-[#E6F8F1] dark:bg-[#00C4BC]/10 hover:bg-[#d0f0ee] dark:hover:bg-[#00C4BC]/20 text-[#00C4BC] transition-colors disabled:opacity-60"
                       >
                         <Share2 size={14} />
-                        {imageGenerating === q.id ? 'Generando...' : 'Imagen / WhatsApp'}
+                        <StableLabel current={imageGenerating === q.id ? 'Generando...' : 'Imagen / WhatsApp'} all={['Generando...', 'Imagen / WhatsApp']} />
                       </button>
                       <button
                         onClick={() => handlePrint(q)}
@@ -1155,11 +1157,7 @@ export default function PatientQuotesPage() {
               </div>
 
               {/* Error */}
-              {formError && (
-                <p className="text-sm text-red-500 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl px-4 py-3">
-                  {formError}
-                </p>
-              )}
+              <FormError message={formError} />
 
               {/* Footer buttons */}
               <div className="flex gap-3 justify-end pt-1">
@@ -1174,7 +1172,7 @@ export default function PatientQuotesPage() {
                   disabled={saving}
                   className="px-6 py-2.5 rounded-xl bg-[#00C4BC] hover:bg-[#00aaa3] disabled:opacity-60 text-white text-sm font-bold transition-all active:scale-95 shadow-sm shadow-[#00C4BC]/20"
                 >
-                  {saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear presupuesto'}
+                  <StableLabel current={saving ? 'Guardando...' : editingId ? 'Guardar cambios' : 'Crear presupuesto'} all={['Guardando...', editingId ? 'Guardar cambios' : 'Crear presupuesto']} />
                 </button>
               </div>
             </div>

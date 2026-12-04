@@ -176,8 +176,10 @@ function PermissionEditor({
           <Lock size={16} className="text-app3 shrink-0 mt-0.5" />
         </div>
       </div>
-      {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
-      <p className="text-xs text-app3 mt-2">Los cambios se aplican en menos de un minuto.</p>
+      {/* El error reemplaza a la nota en la misma línea, así no empuja lo que sigue */}
+      <p role="alert" aria-live="polite" className={`text-xs mt-2 ${error ? 'text-red-500' : 'text-app3'}`}>
+        {error || 'Los cambios se aplican en menos de un minuto.'}
+      </p>
     </div>
   )
 }

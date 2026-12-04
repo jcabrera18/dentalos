@@ -7,6 +7,7 @@ import { ArrowRight, Calendar, TrendingUp, Users, FileText, Eye, EyeOff } from '
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { FormError } from '@/components/FormError'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -191,11 +192,7 @@ function LoginForm() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
-            {error}
-          </div>
-        )}
+        <FormError message={error} variant="light" />
 
         {/* Email */}
         <div>

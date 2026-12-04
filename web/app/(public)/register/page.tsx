@@ -11,6 +11,7 @@ import { apiFetch } from '@/lib/api'
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { DISCIPLINES, DISCIPLINE_LABELS } from '@/lib/capabilities'
+import { FormError } from '@/components/FormError'
 
 // Activación progresiva: con el flag apagado, el registro solo ofrece odontología
 // (UX idéntica a VitalOS). La barrera real es el backend; esto solo oculta la UI.
@@ -327,11 +328,7 @@ function RegisterForm() {
                   </button>
                 </div>
               </div>
-              {loginError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
-                  {loginError}
-                </div>
-              )}
+              <FormError message={loginError} variant="light" />
               <button
                 type="submit" disabled={loginLoading}
                 className="w-full bg-[#00C4BC] hover:bg-[#00aaa3] disabled:opacity-50 text-white font-bold py-4 rounded-xl transition-colors flex items-center justify-center gap-2 text-sm"
@@ -413,11 +410,7 @@ function RegisterForm() {
       <form onSubmit={handleSubmit} className="space-y-4">
         {inviteClinic && <InviteBanner clinicName={inviteClinic.name} isAdministrative={isAdministrative} />}
 
-        {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
-            {error}
-          </div>
-        )}
+        <FormError message={error} variant="light" />
 
         {/* Email */}
         <div>

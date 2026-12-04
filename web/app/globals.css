@@ -29,6 +29,13 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a0a0a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
+/* Reserva siempre el espacio del scrollbar: sin esto, en Windows (scrollbars
+   visibles) la página se corre ~15px cuando el contenido pasa a ser scrolleable
+   o cuando un modal hace `overflow: hidden` en el body. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background-color: var(--bg);
   color: var(--text);

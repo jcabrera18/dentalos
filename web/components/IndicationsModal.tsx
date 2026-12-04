@@ -341,8 +341,15 @@ export function IndicationsModal({
               <img src={image.url} alt="Indicaciones" className="w-full rounded-xl border border-app shadow-sm" />
             </div>
             <div className="px-5 py-4 border-t border-app space-y-2">
-              {logError && <p className="text-xs text-amber-500">{logError}</p>}
-              {sent && <p className="text-xs text-[#00C4BC] flex items-center gap-1"><Check size={13} /> Registrado en el historial del paciente</p>}
+              {/* Línea de estado reservada: el aviso aparece después de compartir y no
+                  debe empujar los botones de abajo. */}
+              <div aria-live="polite" className="min-h-4 text-xs leading-4">
+                {logError
+                  ? <p className="text-amber-500">{logError}</p>
+                  : sent
+                    ? <p className="text-[#00C4BC] flex items-center gap-1"><Check size={13} /> Registrado en el historial del paciente</p>
+                    : null}
+              </div>
               {nativeShare ? (
                 <button onClick={handleShare} disabled={sharing}
                   className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#00C4BC] hover:bg-[#00aaa3] disabled:opacity-60 text-white text-sm font-bold transition-all active:scale-95">

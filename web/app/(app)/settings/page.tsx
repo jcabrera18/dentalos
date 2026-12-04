@@ -17,6 +17,8 @@ import { queryKeys } from '@/lib/queries'
 import { invalidateProfileCache } from '@/lib/profileCache'
 import { DISCIPLINES, DISCIPLINE_LABELS, normalizeDiscipline, type Discipline } from '@/lib/capabilities'
 import { ROLE_LABELS, normalizeRole } from '@/lib/permissions'
+import { StableLabel } from '@/components/StableLabel'
+import { FormError } from '@/components/FormError'
 
 // Activación progresiva: con el flag apagado no se muestra el cambio de especialidad
 // (todos quedan en odontología). La barrera real está en el backend.
@@ -613,12 +615,7 @@ function AfipConfigSection({ token }: { token: string }) {
           </div>
         )}
 
-        {error && (
-          <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">
-            <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
-            {error}
-          </div>
-        )}
+        <FormError message={error} />
 
         <div className="flex justify-end pt-1">
           <button
@@ -627,10 +624,10 @@ function AfipConfigSection({ token }: { token: string }) {
             className={`px-6 py-3 rounded-xl font-semibold text-sm transition-all active:scale-95 disabled:opacity-50 ${
               saved
                 ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30'
-                : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white'
+                : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white border border-transparent'
             }`}
           >
-            {saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar configuración AFIP'}
+            <StableLabel current={saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar configuración AFIP'} all={['Guardando...', '✓ Guardado', 'Guardar configuración AFIP']} />
           </button>
         </div>
       </div>
@@ -781,7 +778,7 @@ function AccountActionsSection({ canInvite }: { canInvite: boolean }) {
                     onClick={handleCopyLinkManual}
                     className="shrink-0 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
                   >
-                    {linkCopied ? '✓' : 'Copiar'}
+                    <StableLabel current={linkCopied ? '✓' : 'Copiar'} all={['✓', 'Copiar']} />
                   </button>
                 </div>
               </div>
@@ -939,9 +936,9 @@ function SpecialtySection({
             onClick={() => { setError(''); setConfirming(true) }}
             disabled={!dirty || saving}
             className={`px-5 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95 disabled:opacity-50 ${
-              saved ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30' : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white'
+              saved ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30' : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white border border-transparent'
             }`}>
-            {saved ? '✓ Especialidad actualizada' : 'Cambiar especialidad'}
+            <StableLabel current={saved ? '✓ Especialidad actualizada' : 'Cambiar especialidad'} all={['✓ Especialidad actualizada', 'Cambiar especialidad']} />
           </button>
         </div>
       </div>
@@ -960,7 +957,7 @@ function SpecialtySection({
               <li>No se elimina ninguna historia clínica, tratamiento ni dato existente.</li>
               <li>El cambio queda registrado.</li>
             </ul>
-            {error && <div className="p-3 mb-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>}
+            <FormError message={error} className="mb-3" />
             <div className="flex gap-3">
               <button onClick={() => setConfirming(false)} disabled={saving}
                 className="flex-1 bg-surface2 hover:bg-surface3 text-app font-semibold py-3 rounded-xl transition-all disabled:opacity-50">
@@ -1038,18 +1035,16 @@ function LicenseSection({
           className="w-full px-4 py-2.5 rounded-xl bg-surface2 border border-app text-app text-sm focus:outline-none focus:border-[#00C4BC]"
         />
 
-        {error && (
-          <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">{error}</div>
-        )}
+        <FormError message={error} />
 
         <div className="flex items-center justify-end">
           <button
             onClick={handleSave}
             disabled={!dirty || saving}
             className={`px-5 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95 disabled:opacity-50 ${
-              saved ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30' : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white'
+              saved ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30' : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white border border-transparent'
             }`}>
-            {saved ? '✓ Matrícula guardada' : 'Guardar matrícula'}
+            <StableLabel current={saved ? '✓ Matrícula guardada' : 'Guardar matrícula'} all={['✓ Matrícula guardada', 'Guardar matrícula']} />
           </button>
         </div>
       </div>
@@ -1424,13 +1419,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Footer: error + save */}
-            {error && (
-              <div className="px-5 pt-4">
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-sm">
-                  {error}
-                </div>
-              </div>
-            )}
+            <FormError message={error} className="px-5 pt-4" />
             <div className="px-5 py-4 border-t border-app flex items-center justify-between gap-4">
               <p className="text-xs text-app3">
                 Los cambios se reflejarán en la agenda y en el link de booking online.
@@ -1441,10 +1430,10 @@ export default function SettingsPage() {
                 className={`shrink-0 px-6 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95 disabled:opacity-50 ${
                   saved
                     ? 'bg-[#E6F8F1] text-[#00C4BC] border border-[#00C4BC]/30'
-                    : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white'
+                    : 'bg-[#00C4BC] hover:bg-[#00aaa3] text-white border border-transparent'
                 }`}
               >
-                {saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar cambios'}
+                <StableLabel current={saving ? 'Guardando...' : saved ? '✓ Guardado' : 'Guardar cambios'} all={['Guardando...', '✓ Guardado', 'Guardar cambios']} />
               </button>
             </div>
           </div>

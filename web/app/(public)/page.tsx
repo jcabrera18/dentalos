@@ -13,6 +13,7 @@ import {
   ArrowRight, Play, FolderOpen, Calculator,
   Phone, Signature, NotebookPen, HeartPulse,
 } from 'lucide-react'
+import { FormError } from '@/components/FormError'
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -1319,11 +1320,7 @@ export default function HomePage() {
                 />
               </div>
 
-              {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                  {error}
-                </div>
-              )}
+              <FormError message={error} variant="light" />
 
               <button
                 type="submit"

@@ -27,6 +27,7 @@ import { SectionCard, inputCls } from '@/components/clinical/ClinicalFields'
 import { ClinicalHistoryReadout, type ClinicalHistorySnapshot } from '@/components/clinical/ClinicalHistoryReadout'
 import EncountersSection from '@/components/clinical/EncountersSection'
 import { computeFpp, computeEg, formatEg, formatDateAR } from '@/lib/obstetrics'
+import { StableLabel } from '@/components/StableLabel'
 
 type Sections = Record<string, Record<string, unknown>>
 type Mode = 'form' | 'sign' | 'signatures' | 'sig-detail'
@@ -323,7 +324,7 @@ export default function GenericClinicalHistory({ discipline }: { discipline: Dis
               className="flex items-center gap-1.5 text-xs text-app3 hover:text-app border border-app rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-40"
             >
               <FileDown size={13} />
-              {exportingPDF ? 'Generando...' : 'PDF'}
+              <StableLabel current={exportingPDF ? 'Generando...' : 'PDF'} all={['Generando...', 'PDF']} />
             </button>
           </div>
         )}

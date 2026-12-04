@@ -1,15 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { apiFetch } from '@/lib/api'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMe, useDashboard, useUpdateAppointmentStatus, usePermissions, useInvoiceIssuer, useProfessionals, queryKeys } from '@/lib/queries'
 import { useRouter } from 'next/navigation'
-import { Play, CheckCircle, XCircle, UserCheck, CreditCard, Clock, CalendarDays, MoreHorizontal, FileText, ChevronDown, ClipboardList } from 'lucide-react'
+import { Play, CheckCircle, XCircle, UserCheck, CreditCard, Clock, CalendarDays, MoreHorizontal, FileText, ChevronDown, ClipboardList, RotateCcw } from 'lucide-react'
 import { InvoiceModal } from '@/components/InvoiceModal'
 import { IndicationsModal } from '@/components/IndicationsModal'
 import { NotificationBell } from '@/components/NotificationBell'
+import { UndoToast, type UndoToastData } from '@/components/UndoToast'
+import { RevertStatusDialog } from '@/components/RevertStatusDialog'
+import { canTransition, revertAction, STATUS_LABELS, type AppointmentStatus } from '@/lib/appointmentStatus'
 import { WaitingRoom, ProfessionalSummary, TomorrowToConfirm, ProfChip } from '@/components/ReceptionDashboard'
 import { professionalColor } from '@/lib/professionalColor'
 
@@ -53,6 +56,11 @@ export default function DashboardPage() {
   const { data: professionals = [] } = useProfessionals()
   const { data: dashboard } = useDashboard()
   const updateStatus = useUpdateAppointmentStatus()
+  // Volver atrás estados de turno: toast "Deshacer" + diálogo de reversión.
+  const [undoToast, setUndoToast] = useState<UndoToastData | null>(null)
+  const toastSeq = useRef(0)
+  const [revertDialog, setRevertDialog] = useState<{ appt: { id: string; status: string }; to: AppointmentStatus; description: string } | null>(null)
+  const statusActor = { role: access.role, professionalId: user?.id }
 
   const agenda: any[] = dashboard?.agenda ?? []
   const stats: any = dashboard?.stats ?? {}
@@ -160,34 +168,42 @@ export default function DashboardPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-app">
-        <main className="p-6 max-w-6xl mx-auto animate-pulse">
+        <main className="p-6 max-w-4xl mx-auto animate-pulse">
           {/* Greeting skeleton */}
-          <div className="mb-6">
-            <div className="h-8 bg-surface2 rounded-lg w-64 mb-2" />
-            <div className="h-4 bg-surface2 rounded w-40" />
+          <div className="mb-5">
+            <div className="h-8 flex items-center"><div className="h-7 bg-surface2 rounded-lg w-64" /></div>
+            <div className="h-6 mt-0.5 flex items-center"><div className="h-4 bg-surface2 rounded w-40" /></div>
           </div>
           {/* KPIs skeleton */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
             {[...Array(4)].map((_, i) => (
               <div key={i} className="bg-surface border border-app rounded-xl p-4">
-                <div className="h-3 bg-surface2 rounded w-20 mb-3" />
-                <div className="h-7 bg-surface2 rounded w-16 mb-2" />
-                <div className="h-3 bg-surface2 rounded w-24" />
+                {/* Mismas alturas de línea que la tarjeta real: label xs (16px) + mb-1, valor 2xl (32px), sub xs + mt-1 */}
+                <div className="h-4 mb-1 flex items-center"><div className="h-3 bg-surface2 rounded w-20" /></div>
+                <div className="h-8 flex items-center"><div className="h-7 bg-surface2 rounded w-16" /></div>
+                <div className="h-4 mt-1 flex items-center"><div className="h-3 bg-surface2 rounded w-24" /></div>
               </div>
             ))}
           </div>
           {/* Agenda skeleton */}
-          <div className="space-y-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-surface border border-app rounded-xl p-4 flex items-center gap-4">
-                <div className="h-10 w-10 bg-surface2 rounded-full flex-shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-surface2 rounded w-40" />
-                  <div className="h-3 bg-surface2 rounded w-24" />
+          {/* Misma estructura que la card "Agenda de hoy": header + filas px-5 py-4 */}
+          <div className="bg-surface border border-app rounded-xl mb-5">
+            <div className="px-5 py-4 border-b border-app flex items-center justify-between gap-3">
+              <div className="h-6 flex items-center"><div className="h-4 bg-surface2 rounded w-28" /></div>
+              <div className="h-4 bg-surface2 rounded w-16" />
+            </div>
+            <div className="divide-y divide-app">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="px-5 py-4 flex items-center gap-4">
+                  <div className="h-4 bg-surface2 rounded w-10 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="h-6 flex items-center"><div className="h-4 bg-surface2 rounded w-40" /></div>
+                    <div className="h-4 mt-0.5 flex items-center"><div className="h-3 bg-surface2 rounded w-24" /></div>
+                  </div>
+                  <div className="h-6 bg-surface2 rounded-full w-20 flex-shrink-0" />
                 </div>
-                <div className="h-6 bg-surface2 rounded-full w-20" />
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </main>
       </div>
@@ -246,9 +262,26 @@ export default function DashboardPage() {
     })
   }
 
-  function markStatus(id: string, status: string) {
+  function markStatus(id: string, status: AppointmentStatus) {
+    const prev = agenda.find(a => a.id === id)
     // La mutación hace el update optimista, revierte si falla y revalida (ver useUpdateAppointmentStatus).
-    updateStatus.mutate({ id, status })
+    // mutateAsync y no mutate(…, { onSuccess }): con una sola instancia del hook, TanStack
+    // solo corre los callbacks por llamada de la última; así cada cambio tiene su aviso/error.
+    updateStatus.mutateAsync({ id, status }).then(
+      () => {
+        const prevStatus = prev?.status as AppointmentStatus | undefined
+        if (!prev || !prevStatus || prevStatus === status) return
+        if (!canTransition({ ...prev, status, completed_by: user?.id }, prevStatus, statusActor)) return
+        toastSeq.current += 1
+        setUndoToast({
+          key: toastSeq.current,
+          message: `${prev.patient_name ?? 'Turno'} · ${STATUS_LABELS[status]}`,
+          undoneMessage: `${prev.patient_name ?? 'Turno'} volvió a ${STATUS_LABELS[prevStatus]}`,
+          onUndo: async () => { await updateStatus.mutateAsync({ id, status: prevStatus }) },
+        })
+      },
+      (e: unknown) => window.alert(e instanceof Error ? e.message : 'No se pudo cambiar el estado del turno'),
+    )
   }
 
   function formatDuration(min: number) {
@@ -457,19 +490,19 @@ export default function DashboardPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
               <div className="bg-surface border border-app rounded-xl p-4">
                 <div className="text-xs text-app3 uppercase tracking-wider mb-1">Turnos hoy</div>
-                <div className="text-2xl font-bold text-[#00C4BC]">{stats.total ?? agenda.length}</div>
+                <div className="text-2xl font-bold tabular-nums text-[#00C4BC]">{stats.total ?? agenda.length}</div>
                 <div className="text-xs text-app3 mt-1">agendados</div>
               </div>
               <div className="bg-surface border border-app rounded-xl p-4">
                 <div className="text-xs text-app3 uppercase tracking-wider mb-1">Atendidos</div>
-                <div className="text-2xl font-bold text-[#00C4BC]">{stats.completed ?? 0}</div>
+                <div className="text-2xl font-bold tabular-nums text-[#00C4BC]">{stats.completed ?? 0}</div>
                 <div className="text-xs text-app3 mt-1">
                   {(stats.total ?? 0) > 0 ? `de ${stats.total}` : 'hoy'}
                 </div>
               </div>
               <div className="bg-surface border border-app rounded-xl p-4">
                 <div className="text-xs text-app3 uppercase tracking-wider mb-1">Por confirmar</div>
-                <div className={`text-2xl font-bold ${byConfirm > 0 ? 'text-amber-400' : 'text-[#00C4BC]'}`}>
+                <div className={`text-2xl font-bold tabular-nums ${byConfirm > 0 ? 'text-amber-400' : 'text-[#00C4BC]'}`}>
                   {byConfirm}
                 </div>
                 <div className="text-xs text-app3 mt-1">
@@ -478,7 +511,7 @@ export default function DashboardPage() {
               </div>
               <div className="bg-surface border border-app rounded-xl p-4">
                 <div className="text-xs text-app3 uppercase tracking-wider mb-1">Próximo turno</div>
-                <div className={`text-2xl font-bold ${nextColor}`}>{nextLabel}</div>
+                <div className={`text-2xl font-bold tabular-nums ${nextColor}`}>{nextLabel}</div>
                 <div className="text-xs text-app3 mt-1 truncate">
                   {nextAppt ? nextAppt.patient_name : 'Sin turnos pendientes'}
                 </div>
@@ -545,6 +578,7 @@ export default function DashboardPage() {
               {restOfAgenda.map((appt: any) => {
                 const cfg = STATUS_CONFIG[appt.status] ?? STATUS_CONFIG.pending
                 const isDone = ['completed', 'absent', 'cancelled'].includes(appt.status)
+                const revert = isDone ? revertAction(appt, statusActor) : null
                 return (
                   <div
                     key={appt.id}
@@ -582,6 +616,17 @@ export default function DashboardPage() {
                         <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${cfg.dot}`} />
                         {cfg.label}
                       </span>
+
+                      {revert && (
+                        <button
+                          onClick={() => setRevertDialog({ appt, to: revert.to, description: revert.confirm })}
+                          title={revert.label}
+                          aria-label={revert.label}
+                          className="p-1.5 rounded-lg bg-surface2 text-app2 hover:bg-surface3 transition-colors cursor-pointer"
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      )}
 
                       {/* Mobile: dropdown de acciones */}
                       {!isDone && (appt.status === 'pending' || appt.status === 'confirmed' || appt.status === 'in_progress') && (
@@ -950,6 +995,22 @@ export default function DashboardPage() {
           onSuccess={() => {}}
         />
       )}
+
+      {revertDialog && (
+        <RevertStatusDialog
+          appt={revertDialog.appt}
+          to={revertDialog.to}
+          description={revertDialog.description}
+          onClose={() => setRevertDialog(null)}
+          onDone={() => {
+            setRevertDialog(null)
+            void qc.invalidateQueries({ queryKey: queryKeys.dashboard })
+            void qc.invalidateQueries({ queryKey: ['appointments', 'calendar'] })
+          }}
+        />
+      )}
+
+      <UndoToast toast={undoToast} onClose={() => setUndoToast(null)} />
     </div>
   )
 }

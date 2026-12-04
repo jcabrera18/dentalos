@@ -1,6 +1,9 @@
 'use client'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '@/lib/api'
+import { useMe, usePermissions } from '@/lib/queries'
+import { canTransition, isRevertTransition, type AppointmentStatus } from '@/lib/appointmentStatus'
+import { FormError } from '@/components/FormError'
 
 const APPTS_PER_PAGE = 5
 
@@ -38,6 +41,10 @@ export function PatientAppointmentsSection({ patientId, token }: {
   const [editStatus, setEditStatus] = useState('')
   const [editNotes, setEditNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const access = usePermissions()
+  const { data: me } = useMe()
+  const statusActor = { role: access.role, professionalId: me?.id }
 
   useEffect(() => {
     void (async () => {
@@ -54,6 +61,7 @@ export function PatientAppointmentsSection({ patientId, token }: {
   }, [patientId, page])
 
   function openEdit(appt: any) {
+    setSaveError(null)
     setEditingId(appt.id)
     setEditStatus(appt.status)
     setEditNotes(appt.clinical_notes ?? '')
@@ -65,6 +73,7 @@ export function PatientAppointmentsSection({ patientId, token }: {
 
   async function saveEdit(apptId: string) {
     setSaving(true)
+    setSaveError(null)
     try {
       await apiFetch(`/appointments/${apptId}`, {
         method: 'PATCH',
@@ -82,6 +91,9 @@ export function PatientAppointmentsSection({ patientId, token }: {
         )
       )
       setEditingId(null)
+    } catch (e) {
+      // La API valida la máquina de estados (mismo día, quién, horario libre).
+      setSaveError(e instanceof Error ? e.message : 'No se pudo guardar el turno')
     } finally {
       setSaving(false)
     }
@@ -184,7 +196,7 @@ export function PatientAppointmentsSection({ patientId, token }: {
                     <div>
                       <label className="block text-xs font-semibold text-app3 uppercase tracking-wider mb-1.5">Estado</label>
                       <div className="flex flex-wrap gap-1.5">
-                        {STATUS_OPTIONS.map(opt => (
+                        {STATUS_OPTIONS.filter(opt => canTransition(appt, opt.value as AppointmentStatus, statusActor)).map(opt => (
                           <button
                             key={opt.value}
                             type="button"
@@ -212,6 +224,13 @@ export function PatientAppointmentsSection({ patientId, token }: {
                         className="w-full bg-surface2 border border-app rounded-lg px-3 py-2 text-app text-xs focus:outline-none focus:border-[#00C4BC] resize-none"
                       />
                     </div>
+
+                    {isRevertTransition(appt.status, editStatus) && (
+                      <p className="text-xs text-amber-500">
+                        Vas a volver atrás el estado del turno. No se borra nada de lo asociado (pagos, evoluciones, indicaciones).
+                      </p>
+                    )}
+                    <FormError message={saveError} size="xs" />
 
                     {/* Acciones */}
                     <div className="flex gap-2">

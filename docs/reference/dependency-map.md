@@ -30,6 +30,7 @@ Convención: **archivo frontend** → `endpoints API` → *tablas/vistas princip
 | `InvoiceModal.tsx` | `/invoices`, `/patients/:id/contact` (facturar a paciente o responsable) | Emisión AFIP |
 | `PatientFilesSection.tsx` | `/patients/:id/files` | Binarios — **fuera** del cache persistido |
 | `PatientAppointmentsSection.tsx` | `/appointments/:id` | — |
+| `RevertStatusDialog.tsx` | `GET /appointments/:id/linked`, `PATCH /appointments/:id` | `appointments`, `appointment_status_events` |
 | `PatientNotesSection.tsx` | `/patients/:id` | — |
 | `NotificationBell.tsx` | `/notifications/inbox*` (vía `lib/queries.ts`) | Poll 30s del unread-count |
 
